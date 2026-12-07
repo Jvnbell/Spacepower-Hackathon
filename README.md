@@ -6,8 +6,8 @@ An unclassified hackathon dashboard that translates public NOAA SWPC space-weath
 
 ## Branches
 
-- `replit` — this branch: the Replit-built pnpm/TypeScript app described below. All Replit changes are pushed here only, never to `main`.
-- `main` — owned by teammates.
+- `main` — the shared branch. The Replit app is merged here from `replit` on request.
+- `replit` — where the Replit-built pnpm/TypeScript app is developed.
 
 ## What it does
 
@@ -53,24 +53,83 @@ Served under `/api` (spec: `lib/api-spec/openapi.yaml`):
 
 ## Run locally
 
-Requires Node.js 24 and pnpm.
+Use Node.js 24 (the Replit runtime), pnpm and the workspace lockfile. No API key or sign-in is needed. PostgreSQL is needed only for the operator decision log (`DATABASE_URL`); everything else works without it.
 
-```bash
-pnpm install
-pnpm --filter @workspace/api-server run dev     # API on $PORT (8080 on Replit)
-pnpm --filter @workspace/space-weather run dev  # dashboard; needs PORT and BASE_PATH set
+From the repository root:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @workspace/db run push   # once, creates the decisions table (needs DATABASE_URL)
+PORT=8080 pnpm --filter @workspace/api-server run dev
 ```
 
-On Replit these run as the `artifacts/api-server: API Server` and `artifacts/space-weather: web` workflows.
+If pnpm reports `ERR_PNPM_OUTDATED_LOCKFILE` for the mockup sandbox's Zod catalog entry, check the pnpm version and workspace lockfile. For local troubleshooting only, `pnpm install --no-frozen-lockfile` allows pnpm to update the lockfile; review any generated diff before committing it.
 
-Checks:
+In another terminal at the root, run the Vite dev server with a local `/api` proxy:
 
-```bash
-pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/space-weather.test.ts
+```sh
+PORT=24426 BASE_PATH=/ pnpm --filter @workspace/space-weather exec node --input-type=module -e '
+import { createServer } from "vite";
+const server = await createServer({ server: { proxy: { "/api": "http://127.0.0.1:8080" } } });
+await server.listen();
+server.printUrls();
+'
+```
+
+Open <http://localhost:24426>. The browser makes same-origin `/api` requests: the Replit router forwards them in managed deployments, and the proxy above does so locally. `pnpm --filter @workspace/space-weather run dev` alone does not proxy the API. On Replit, use the managed workflows `artifacts/api-server: API Server` and `artifacts/space-weather: web` instead.
+
+### Configuration and checks
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| `PORT` | API startup, Vite dev/build/preview | Required. Run the API and UI on different ports; Replit uses `8080` and `24426`, respectively. |
+| `BASE_PATH` | Vite dev/build/preview | Required. Use `/` for root hosting; this does not change the client's `/api` routes. |
+| `DATABASE_URL` | API decision log | Needed only for `GET`/`POST /api/decisions`. |
+| `LOG_LEVEL` | API logger | Optional; defaults to `info`. |
+| `NODE_ENV` | API logger, Vite config | The API dev script sets `development`; Replit sets `production` for its deployed API. Vite's Replit-only development plugins also require `REPL_ID`. |
+
+```sh
+pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/*.test.ts
 pnpm run typecheck
-pnpm run build
+PORT=24426 BASE_PATH=/ pnpm run build
 pnpm --filter @workspace/api-spec run codegen   # after editing openapi.yaml
 ```
+
+The build creates the API bundle at `artifacts/api-server/dist/index.mjs` and frontend static files in `artifacts/space-weather/dist/public`. Serve the frontend and the API under the same origin with `/api` routed to Express. The API needs outbound HTTPS access to the public NOAA SWPC and CelesTrak feeds. CelesTrak responses are kept in an on-disk cache and reused if a refresh fails; NOAA feeds have no offline fixtures.
+
+## Architecture and data flow
+
+```mermaid
+flowchart LR
+    NOAA["Public NOAA SWPC feeds"] --> Feeds["Express API: fetch, normalize, check freshness"]
+    CT["CelesTrak: GP elements, SW-All history"] --> Feeds
+    Feeds <--> Cache["3-minute memory cache + CelesTrak disk cache"]
+    Feeds --> Engine["Mission impact rules + thermosphere drag model + fleet exposure"]
+    Engine --> Live["GET /api/space-weather (live)"]
+    Engine --> Replay["GET /api/replay (history)"]
+    Engine --> WhatIf["POST /api/whatif"]
+    DB[("PostgreSQL decision log")] <--> Dec["GET/POST /api/decisions"]
+    Spec["OpenAPI spec"] --> Client["Generated React Query client"]
+    Live --> Client
+    Replay --> Client
+    WhatIf --> Client
+    Dec --> Client
+    Client --> Dashboard["React dashboard: modes, globe with SGP4 satellites, timeline, impacts, fleet, decisions, brief"]
+```
+
+- `artifacts/api-server/src/lib/noaa.ts` fetches and normalizes the NOAA feeds. Feed failures are isolated; stale or unavailable inputs remain explicit, not replaced with fabricated values.
+- `space-weather.ts` assembles the live ten-day periods; `history.ts` and `whatif.ts` build replay and what-if periods. All three use `mission-impacts.ts` (severity, reasoning, suggested checks), `thermosphere.ts` (drag) and `exposure.ts` (per-satellite exposure), so results are comparable.
+- `artifacts/space-weather/src/` renders the dashboard, propagates satellites with SGP4 in the browser, and refreshes the live snapshot every three minutes.
+
+## Interpreting the dashboard
+
+- **Days 1–3:** three-hour Kp periods. **Days 4–10:** lower-confidence daily maximum Kp from the 27-day outlook. Radio and radiation probabilities are not deterministic R/S levels.
+- **G scale from Kp:** each whole Kp value covers its minus, neutral and plus thirds, so Kp 5− (4.67) is G1 and 6− is G2; NOAA assigns 9− to G4, and only 9o is G5.
+- **Replay** is hindsight on archived observations applied to today's sample fleet; the Starlink 2022 orbit is a synthetic 210 km shell. **What-if** results are not forecasts.
+- **Drag numbers** come from a global-mean screening model (about half of NRLMSIS absolute density in quiet conditions); use the relative increase, not the absolute decay, and verify with orbit determination.
+- OVATION is the latest short-term snapshot, not a ten-day aurora forecast.
+- The alert feed shows recent messages and still-valid timed messages. Verify cancellations and current guidance with NOAA.
+- Suggested checks and approve/reject decisions require operator judgment; decisions are recorded, never executed. This is not an operational warning system.
 
 ## Secrets
 
