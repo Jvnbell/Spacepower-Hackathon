@@ -1,0 +1,134 @@
+"""Space Weather Impact Translator API."""
+import pathlib
+from datetime import datetime, timezone
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import audit, events, sources
+from .assets import catalog
+from .brief import llm_brief, llm_configured, template_brief
+from .impacts import assess
+
+app = FastAPI(title="Space Weather Impact Translator", version="0.1.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+class WhatIf(BaseModel):
+    kp: float = Field(ge=0, le=9)
+    xray_flux: float | None = Field(default=None, ge=0)
+    proton_pfu: float | None = Field(default=None, ge=0)
+    electron_pfu: float | None = Field(default=None, ge=0)
+    f107: float | None = Field(default=None, ge=50, le=400)
+
+
+class Decision(BaseModel):
+    mission_id: str
+    decision: Literal["approve", "reject", "modify"]
+    operator: str = Field(min_length=1, max_length=64)
+    note: str = Field(default="", max_length=500)
+    level: str = ""
+    action: str = ""
+    context: str = ""
+
+
+class BriefRequest(BaseModel):
+    mode: Literal["live", "replay", "whatif"] = "live"
+    event_id: str | None = None
+    index: int | None = None
+    whatif: WhatIf | None = None
+
+
+def _whatif_env(w: WhatIf) -> dict:
+    from .scales import kp_to_ap
+    base = sources.live_env()
+    return {
+        **base, "time": datetime.now(timezone.utc).isoformat(), "kp": w.kp, "ap": kp_to_ap(w.kp),
+        "xray_flux": w.xray_flux if w.xray_flux is not None else base["xray_flux"],
+        "proton_pfu": w.proton_pfu if w.proton_pfu is not None else base["proton_pfu"],
+        "electron_pfu": w.electron_pfu if w.electron_pfu is not None else base["electron_pfu"],
+        "f107": w.f107 or base["f107"], "source": "What-if scenario (operator inputs)",
+    }
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "offline": sources.OFFLINE, "llm": llm_configured()}
+
+
+@app.get("/api/assets")
+def assets():
+    return list(catalog())
+
+
+@app.get("/api/live")
+def live():
+    env = sources.live_env()
+    a = assess(env, list(catalog()))
+    out = sources.outlook(env["time"])
+    forecast = None
+    if out["peak_kp"] is not None:
+        from .scales import kp_to_ap
+        fenv = {**env, "time": out["peak_time"], "kp": out["peak_kp"], "ap": kp_to_ap(out["peak_kp"]),
+                "source": "NOAA SWPC Kp forecast"}
+        forecast = assess(fenv, list(catalog()))
+    return {**a, "outlook": out, "forecast_peak": forecast, "kp_series": sources.kp_series(),
+            "brief": template_brief(a, out)}
+
+
+@app.post("/api/whatif")
+def whatif(w: WhatIf):
+    a = assess(_whatif_env(w), list(catalog()))
+    return {**a, "brief": template_brief(a)}
+
+
+@app.get("/api/events")
+def list_events():
+    return events.list_events()
+
+
+@app.get("/api/replay/{event_id}")
+def replay(event_id: str):
+    try:
+        return events.timeline(event_id)
+    except FileNotFoundError:
+        raise HTTPException(404, "unknown event")
+
+
+@app.get("/api/replay/{event_id}/{index}")
+def replay_step(event_id: str, index: int):
+    try:
+        a = events.assessment_at(event_id, index)
+    except FileNotFoundError:
+        raise HTTPException(404, "unknown event")
+    return {**a, "brief": template_brief(a)}
+
+
+@app.post("/api/brief")
+def brief(req: BriefRequest):
+    if req.mode == "replay" and req.event_id is not None:
+        a, out = events.assessment_at(req.event_id, req.index or 0), None
+    elif req.mode == "whatif" and req.whatif:
+        a, out = assess(_whatif_env(req.whatif), list(catalog())), None
+    else:
+        env = sources.live_env()
+        a, out = assess(env, list(catalog())), sources.outlook(env["time"])
+    return llm_brief(a, out)
+
+
+@app.post("/api/decisions")
+def decide(d: Decision):
+    return audit.record(d.model_dump())
+
+
+@app.get("/api/decisions")
+def decisions():
+    return audit.recent()
+
+
+_static = pathlib.Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if _static.exists():
+    app.mount("/", StaticFiles(directory=_static, html=True), name="ui")
