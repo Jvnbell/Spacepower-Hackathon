@@ -1,0 +1,137 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+paths:
+  /space-weather:
+    get:
+      operationId: getSpaceWeather
+      summary: Cached NOAA conditions, forecast, aurora, alerts and explainable impacts
+      responses:
+        "200":
+          description: Partial data is explicitly nullable with source status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpaceWeather"
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+components:
+  schemas:
+    Source:
+      type: object
+      required: [id, name, url, status, fetchedAt, observedAt, error]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        url: {type: string}
+        status: {type: string, enum: [available, stale, unavailable]}
+        fetchedAt: {type: ["string", "null"]}
+        observedAt: {type: ["string", "null"]}
+        error: {type: ["string", "null"]}
+    Impact:
+      type: object
+      required: [id, name, severity, summary, action, why]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        severity: {type: string, enum: [green, yellow, orange, red, unknown]}
+        summary: {type: string}
+        action: {type: string}
+        why: {type: string}
+    Period:
+      type: object
+      required: [time, endTime, day, kind, confidence, kp, g, s, r, ap, radioFlux, radiationProbability, radioProbability, impacts]
+      properties:
+        time: {type: string}
+        endTime: {type: string}
+        day: {type: integer}
+        kind: {type: string, enum: [forecast, outlook]}
+        confidence: {type: string}
+        kp: {type: ["number", "null"]}
+        g: {type: ["number", "null"]}
+        s: {type: ["number", "null"]}
+        r: {type: ["number", "null"]}
+        ap: {type: ["number", "null"]}
+        radioFlux: {type: ["number", "null"]}
+        radiationProbability: {type: ["number", "null"]}
+        radioProbability: {type: ["number", "null"]}
+        impacts:
+          type: array
+          items: {$ref: "#/components/schemas/Impact"}
+    Conditions:
+      type: object
+      required: [kp, g, s, r, windSpeed, bz, flareClass, time]
+      properties:
+        kp: {type: ["number", "null"]}
+        g: {type: ["number", "null"]}
+        s: {type: ["number", "null"]}
+        r: {type: ["number", "null"]}
+        windSpeed: {type: ["number", "null"]}
+        bz: {type: ["number", "null"]}
+        flareClass: {type: ["string", "null"]}
+        time: {type: ["string", "null"]}
+    Alert:
+      type: object
+      required: [id, issuedAt, message]
+      properties:
+        id: {type: string}
+        issuedAt: {type: string}
+        message: {type: string}
+    Aurora:
+      type: object
+      required: [time, coordinates]
+      properties:
+        time: {type: ["string", "null"]}
+        coordinates:
+          type: array
+          description: NOAA OVATION longitude, latitude, probability percent triples, downsampled for rendering
+          items:
+            type: array
+            items: {type: number}
+    SpaceWeather:
+      type: object
+      required: [generatedAt, cacheSeconds, current, periods, alerts, aurora, sources, disclaimer, scalesUrl]
+      properties:
+        generatedAt: {type: string}
+        cacheSeconds: {type: integer}
+        current: {$ref: "#/components/schemas/Conditions"}
+        periods:
+          type: array
+          items: {$ref: "#/components/schemas/Period"}
+        alerts:
+          type: array
+          items: {$ref: "#/components/schemas/Alert"}
+        aurora: {$ref: "#/components/schemas/Aurora"}
+        sources:
+          type: array
+          items: {$ref: "#/components/schemas/Source"}
+        disclaimer: {type: string}
+        scalesUrl: {type: string}
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+

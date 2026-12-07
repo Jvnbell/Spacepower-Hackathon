@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Space Weather Mission Impact"
+description = "An unclassified mission decision-support dashboard translating public NOAA space weather forecasts into explainable mission impacts on an interactive 3D Earth over ten days."
+version = "1.0.0"
+id = "artifacts/space-weather"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24426
+
+[services.development]
+run = "pnpm --filter @workspace/space-weather run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/space-weather", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/space-weather/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24426"
+BASE_PATH = "/"
