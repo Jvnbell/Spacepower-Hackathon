@@ -12,6 +12,7 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - No API key or sign-in required. PostgreSQL stores only the operator decision log.
+- The artifact router serves `/` from the web service (port `24426`, `BASE_PATH=/`) and `/api` from Express (port `8080`). The API deployment uses `/api/healthz` for its startup check. See the [README](README.md#run-locally) for standalone setup and local proxying.
 
 ## Stack
 
@@ -20,7 +21,8 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 - DB: PostgreSQL + Drizzle ORM
 - Validation: Zod (`zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- UI: React, Vite, React Query, Three.js, satellite.js (SGP4)
+- API build: esbuild (ES module bundle)
 
 ## Where things live
 
@@ -66,5 +68,7 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 _Populate as you build — sharp edges, "always run X before Y" rules._
 
 ## Pointers
+
+- [Architecture and data flow](README.md#architecture-and-data-flow), [API](README.md#api) and [interpreting the dashboard](README.md#interpreting-the-dashboard)
 
 - See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
