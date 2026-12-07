@@ -65,7 +65,7 @@ test("CelesTrak GP parsing, orbit regimes, TEC summary and active solar wind sou
 });
 
 test("NOAA G scale boundaries and unknown risks stay explicit", () => {
-  for (const [kp,g] of [[0,0],[4.99,0],[5,1],[5.67,1],[6,2],[7,3],[8,4],[8.67,4],[9,5]]) {
+  for (const [kp,g] of [[0,0],[4,0],[4.33,0],[4.67,1],[5,1],[5.33,1],[5.67,2],[6,2],[6.67,3],[7,3],[7.67,4],[8,4],[8.33,4],[8.67,4],[9,5]]) {
     assert.equal(gFromKp(kp!),g);
   }
   assert.equal(gFromKp(null),null);

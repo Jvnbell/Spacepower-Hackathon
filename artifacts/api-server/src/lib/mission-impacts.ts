@@ -13,8 +13,14 @@ export function dragProfile(kp: number | null, f107: number | null, f81: number 
     };
   });
 }
+/**
+ * NOAA G scale from Kp in thirds. Each whole Kp value covers its minus, neutral and plus thirds,
+ * so 5- (4.67) is G1, 6- (5.67) is G2 and so on; NOAA assigns 9- (8.67) to G4 and only 9o to G5.
+ * Half-third margins absorb rounding of 4.67/4.66 style values.
+ */
 export function gFromKp(kp: number | null): number | null {
-  return kp === null ? null : kp < 5 ? 0 : kp < 6 ? 1 : kp < 7 ? 2 : kp < 8 ? 3 : kp < 9 ? 4 : 5;
+  if (kp === null) return null;
+  return kp < 4.5 ? 0 : kp < 5.5 ? 1 : kp < 6.5 ? 2 : kp < 7.5 ? 3 : kp < 8.84 ? 4 : 5;
 }
 export const severity = (n: number | null): Severity => n === null ? "unknown" : n === 0 ? "green" : n === 1 ? "yellow" : n === 2 ? "orange" : "red";
 export function missionImpacts(p: {
@@ -35,7 +41,7 @@ export function missionImpacts(p: {
     : p.kind === "whatif" ? "What-if scenario with operator-entered conditions; not a forecast."
     : "Three-hour Kp forecast; G inferred from NOAA thresholds.";
   const context = `${kindText} Kp=${p.kp ?? "unavailable"}, G=${p.g ?? "unavailable"}, S=${p.s ?? "not forecast as a level"}, R=${p.r ?? "not forecast as a level"}. `;
-  const geomag = "NOAA G scale: Kp 5→G1, 6→G2, 7→G3, 8 (including 9−)→G4, 9→G5. ";
+  const geomag = "NOAA G scale: Kp 5 (5− to 5+)→G1, 6→G2, 7→G3, 8 (8− to 8+ and 9−)→G4, 9→G5. ";
   const sRisk = p.s !== null ? p.s : null;
   const make = (id:string,name:string,level:number|null,summary:string,action:string,why:string) => ({
     id,name,severity:severity(level),

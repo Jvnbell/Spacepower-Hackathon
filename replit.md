@@ -41,6 +41,7 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 - Days 1–3 use the 3-hour Kp forecast; days 4–10 use the 27-day outlook's daily maximum Kp and are labelled lower confidence.
 - S/R levels are shown only for the current period or where NOAA's scales give them; NOAA probabilities stay probabilities.
 - Impact ratings are qualitative rules on NOAA G/S/R scales (`mission-impacts.ts`), each with its reasoning in `why`.
+- Kp→G uses thirds: each whole Kp covers its −/o/+ values (5− = 4.67 is G1), except 9− (8.67) is G4; only 9o is G5. API and frontend mappings must stay identical.
 - Live, replay and what-if all go through the same `missionImpacts` + `fleetExposure` engine so results are comparable.
 - Drag severity uses density increase vs quiet (Kp 2), with tighter thresholds below 300 km; thresholds are prototype values.
 - CelesTrak refuses repeat downloads within 2 h, so CelesTrak responses are cached on disk (3 h for GP, 24 h for SW-All.csv) and reused when a refresh fails.
@@ -57,7 +58,7 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 
 ## User preferences
 
-- GitHub repo `Jvnbell/Spacepower-Hackathon`: push changes ONLY to the `replit` branch. Never push to `main` or other branches.
+- GitHub repo `Jvnbell/Spacepower-Hackathon`: push work to the `replit` branch. Merge `replit` into `main` only when the user explicitly asks; never push to other branches.
 - Hackathon dataset catalog API key is stored as the `HACKATHON_API_KEY` secret (sent as `X-API-Key` header to `https://spacepower.hackathon.maximus.com/api/datasets/?event_id=1`). Never hardcode it.
 
 ## Gotchas
