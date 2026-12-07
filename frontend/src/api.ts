@@ -16,6 +16,8 @@ export type Env = {
   time: string; kp: number; ap: number; f107: number; f107a: number; xray_flux: number | null
   proton_pfu: number | null; electron_pfu: number | null; sw_speed: number | null; sw_density: number | null
   bz: number | null; source: string; missing?: string[]; assumed?: string[]
+  dst?: number | null; dst_min_24h?: number | null
+  tec?: { time: string; max_tecu: number; max_lat: number; max_lon: number; median_tecu: number; l1_delay_m: number } | null
 }
 export type Assessment = {
   env: Env; scales: { G: number; R: number | null; S: number | null }
@@ -121,4 +123,5 @@ export const coaApi = {
   launchCoa: (id: string, p: CoaParams = {}) => req<CoaResult>(`/api/launches/${id}/coa${qs(p)}`),
   replayCoa: (id: string) => req<CoaResult>(`/api/coa/replay/${id}`),
   recent: () => req<RecentGroup[]>('/api/recent-objects'),
+  historyRange: () => req<{ start: string | null; end: string | null; max_days: number; source: string }>('/api/history/range'),
 }

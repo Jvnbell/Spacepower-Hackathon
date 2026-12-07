@@ -50,9 +50,17 @@ def _drivers(env):
     return g_scale(env["kp"]), (r_scale(xr) if xr is not None else None), (s_scale(pr) if pr is not None else None)
 
 
+def dst_class(dst_min: float) -> str:
+    """Storm class by minimum Dst (Gonzalez et al. 1994 convention)."""
+    return "super storm" if dst_min <= -250 else "intense storm" if dst_min <= -100 else "moderate storm" if dst_min <= -50 else "weak disturbance" if dst_min <= -30 else "quiet"
+
+
 def _base_inputs(env, G, R, S):
     src = env["source"]
     inputs = [_inp("Kp", round(env["kp"], 2), "", src), _inp("G-scale", f"G{G}", SCALE_TEXT[G], NOAA_SCALES)]
+    if env.get("dst") is not None:
+        inputs.append(_inp("Dst", round(env["dst"]), f"nT ({dst_class(env['dst_min_24h'])}; 24 h min {env['dst_min_24h']:.0f} nT)",
+                           "Kyoto WDC quicklook Dst via NOAA SWPC (provisional)"))
     if R is not None:
         inputs.append(_inp("GOES X-ray", flare_class(env["xray_flux"]), f"R{R}", src))
     if S is not None:
@@ -79,8 +87,16 @@ def pnt(env, G, R, assets):
     if R is not None:
         reasoning.append(f"Solar flare level R{R} affects dayside ionosphere.")
     ids = [a["norad_id"] for a in assets if a["role"] == "navigation"]
-    return _mission("pnt", "PNT (GPS)", sev, f"GNSS accuracy: {LEVELS[sev].lower()}", impact, action, reasoning,
-                    _base_inputs(env, G, R, None), ids)
+    inputs = _base_inputs(env, G, R, None)
+    tec = env.get("tec")
+    if tec:
+        hemi = f"{abs(tec['max_lat']):.0f}{'N' if tec['max_lat'] >= 0 else 'S'} {abs(tec['max_lon']):.0f}{'E' if tec['max_lon'] >= 0 else 'W'}"
+        reasoning.append(f"Measured ionosphere (NOAA GloTEC): peak vertical TEC {tec['max_tecu']:.0f} TECU near {hemi}, "
+                         f"about {tec['l1_delay_m']:.0f} m of uncorrected L1 vertical range delay for single-frequency receivers "
+                         f"(global median {tec['median_tecu']:.0f} TECU). Dual-frequency receivers remove most of this. Context only: severity is set by the NOAA scales.")
+        inputs.append(_inp("GloTEC peak vertical TEC", tec["max_tecu"], f"TECU near {hemi} ({tec['time']})", "NOAA SWPC GloTEC"))
+        inputs.append(_inp("L1 range delay at peak TEC", tec["l1_delay_m"], "m (0.162 m per TECU)", "Ionospheric first-order delay 40.3*TEC/f^2"))
+    return _mission("pnt", "PNT (GPS)", sev, f"GNSS accuracy: {LEVELS[sev].lower()}", impact, action, reasoning, inputs, ids)
 
 
 def hf(env, G, R, S):

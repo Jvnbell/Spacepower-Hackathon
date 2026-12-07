@@ -29,12 +29,16 @@ FEEDS = {
     "scales": "/products/noaa-scales.json",
     "outlook27": "/text/27-day-outlook.txt",
     "alerts": "/products/alerts.json",
+    "dst": "/products/kyoto-dst.json",
+    "glotec_index": "/products/glotec/geojson_2d_urt.json",
 }
+L1_DELAY_M_PER_TECU = 0.162  # 40.3e16 / f^2 at GPS L1 (1575.42 MHz)
 FEED_LABELS = {
     "kp": "Observed planetary Kp", "kp_forecast": "3-day Kp forecast (3-hourly)", "xray": "GOES X-ray flux",
     "protons": "GOES integral protons", "electrons": "GOES integral electrons", "f107": "F10.7 radio flux",
     "wind": "Solar wind plasma (RTSW)", "mag": "Solar wind magnetic field (RTSW)", "scales": "NOAA G/S/R scales + 3-day probabilities",
     "outlook27": "27-day outlook (daily Ap / max Kp / F10.7)", "alerts": "NOAA alerts, watches and warnings",
+    "dst": "Kyoto Dst index (quicklook, via NOAA)", "glotec_index": "NOAA GloTEC total electron content",
 }
 TEXT_FEEDS = {"outlook27"}
 
@@ -88,7 +92,9 @@ def live_env() -> dict:
     wind, _ = feed("wind")
     mag, _ = feed("mag")
 
-    missing = [FEED_LABELS[n] for n in ("kp", "xray", "protons", "electrons", "f107", "wind", "mag") if not feed(n)[0]]
+    missing = [FEED_LABELS[n] for n in ("kp", "xray", "protons", "electrons", "f107", "wind", "mag", "dst") if not feed(n)[0]]
+    if tec() is None:
+        missing.append(FEED_LABELS["glotec_index"])
     last = kp_rows[-1] if kp_rows else {"time_tag": datetime.now(timezone.utc).isoformat(), "Kp": 2.0}
     aps = [r.get("a_running") or kp_to_ap(r["Kp"]) for r in kp_rows[-3:]] or [kp_to_ap(last["Kp"])]
     x = _latest(xray, "0.1-0.8nm")
@@ -97,7 +103,11 @@ def live_env() -> dict:
     fluxes = [r["flux"] for r in f107_rows if r.get("flux")]
     w = next((r for r in reversed(wind) if r.get("active") and r.get("proton_speed")), None)
     m = next((r for r in reversed(mag) if r.get("active") and r.get("bz_gsm") is not None), None)
+    d = dst()
+    t = tec()
     return {
+        "dst": d["dst"] if d else None, "dst_min_24h": d["min_24h"] if d else None, "dst_time": d["time"] if d else None,
+        "tec": t,
         "time": _parse_time(last["time_tag"]).isoformat(),
         "kp": float(last["Kp"]),
         "ap": float(mean(aps)),
@@ -223,3 +233,51 @@ def alerts(now: datetime | None = None) -> list[dict]:
         out.append({"id": f"{a.get('product_id')}-{a['issue_datetime']}", "product_id": a.get("product_id"),
                     "issued": issued.isoformat(), "headline": head, "message": msg})
     return sorted(out, key=lambda x: x["issued"], reverse=True)
+
+
+def dst() -> dict | None:
+    """Latest hourly Dst and the 24 h minimum (storm main phase shows as a large negative value)."""
+    rows = [r for r in feed("dst")[0] if isinstance(r, dict) and r.get("dst") is not None]
+    if not rows:
+        return None
+    return {"time": _parse_time(rows[-1]["time_tag"]).isoformat(), "dst": float(rows[-1]["dst"]),
+            "min_24h": float(min(r["dst"] for r in rows[-24:]))}
+
+
+def summarize_tec(geo: dict) -> dict | None:
+    pts = [(f["geometry"]["coordinates"], f["properties"]) for f in geo.get("features", [])
+           if f["properties"].get("tec") is not None and f["properties"].get("quality_flag", 0) == 0]
+    if not pts:
+        return None
+    (lon, lat), top = max(pts, key=lambda p: p[1]["tec"])
+    vals = sorted(p["tec"] for _, p in pts)
+    return {"time": geo.get("time_tag"), "max_tecu": round(top["tec"], 1), "max_lat": lat, "max_lon": lon,
+            "median_tecu": round(vals[len(vals) // 2], 1), "n_cells": len(pts),
+            "l1_delay_m": round(top["tec"] * L1_DELAY_M_PER_TECU, 1)}
+
+
+def tec() -> dict | None:
+    """Summary of the latest GloTEC map. The full grid is 2.5 MB, so only the summary is cached."""
+    now = time.time()
+    if "tec" in _mem and now - _mem["tec"][0] < TTL_S:
+        return _mem["tec"][1]
+    path = CACHE / "tec.json"
+    out = None
+    index = feed("glotec_index")[0]
+    prov = _status.get("glotec_index", {}).get("status")
+    if prov == "live" and index:
+        try:
+            r = httpx.get(SWPC + index[-1]["url"], timeout=20)
+            r.raise_for_status()
+            out = summarize_tec(r.json())
+            if out:
+                path.write_text(json.dumps(out))
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            _status["glotec_index"] = {"status": "cache", "fetched_at": None, "error": f"{type(e).__name__}: {e}"[:160]}
+    if out is None and path.exists():
+        out = json.loads(path.read_text())
+        _status["glotec_index"] = {**_status.get("glotec_index", {"error": None}), "status": "cache", "fetched_at": path.stat().st_mtime}
+    if out is None:
+        _status["glotec_index"] = {**_status.get("glotec_index", {"error": None}), "status": "unavailable", "fetched_at": None}
+    _mem["tec"] = (now, out, "live")
+    return out

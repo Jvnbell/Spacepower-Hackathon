@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import audit, coa, events, launches, sources
+from . import audit, coa, events, history, launches, sources
 from .assets import catalog
 from .brief import llm_brief, llm_configured, template_brief
 from .impacts import assess
@@ -94,16 +94,16 @@ def list_events():
 def replay(event_id: str):
     try:
         return events.timeline(event_id)
-    except FileNotFoundError:
-        raise HTTPException(404, "unknown event")
+    except (FileNotFoundError, KeyError, ValueError) as e:
+        raise HTTPException(404, f"unknown event: {e}")
 
 
 @app.get("/api/replay/{event_id}/{index}")
 def replay_step(event_id: str, index: int):
     try:
         a = events.assessment_at(event_id, index)
-    except FileNotFoundError:
-        raise HTTPException(404, "unknown event")
+    except (FileNotFoundError, KeyError, ValueError) as e:
+        raise HTTPException(404, f"unknown event: {e}")
     return {**a, "brief": template_brief(a)}
 
 
@@ -131,7 +131,14 @@ def decisions():
 
 @app.get("/api/sources")
 def source_status():
-    return {"noaa": sources.source_health(), "launch": launches.source_health()}
+    history.refresh()
+    return {"noaa": sources.source_health(), "launch": launches.source_health() + [history.source_health()]}
+
+
+@app.get("/api/history/range")
+def history_range():
+    r = history.observed_range()
+    return {"start": r[0] if r else None, "end": r[1] if r else None, "max_days": history.MAX_DAYS, "source": history.SOURCE}
 
 
 @app.get("/api/alerts")

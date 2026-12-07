@@ -23,6 +23,8 @@ export default function Conditions({ a }: { a: Assessment }) {
       {stat('>=2 MeV e-', env.electron_pfu == null ? 'n/a' : `${Math.round(env.electron_pfu).toLocaleString()} pfu`)}
       {stat('Solar wind', env.sw_speed == null ? 'n/a' : `${Math.round(env.sw_speed)} km/s`)}
       {stat('Bz', env.bz == null ? 'n/a' : `${env.bz.toFixed(1)} nT`)}
+      {env.dst !== undefined && stat('Dst', env.dst == null ? 'n/a' : `${env.dst.toFixed(0)} nT`)}
+      {env.tec !== undefined && stat('Peak TEC', env.tec == null ? 'n/a' : `${env.tec.max_tecu.toFixed(0)} TECU`)}
       <div className="src-line">{fmtTime(env.time)} · {env.source}</div>
     </div>
   )

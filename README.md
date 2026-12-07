@@ -123,10 +123,13 @@ Severity levels: NOMINAL, WATCH, ELEVATED, HIGH, SEVERE.
 | Historical Kp, ap, F10.7 | GFZ Potsdam (`kp.gfz-potsdam.de`) via `backend/scripts/fetch_archive.py` |
 | Asset orbits | Public TLEs via `backend/scripts/fetch_assets.py` |
 | Thermosphere | NRLMSIS 2.1 through `pymsis` |
+| Any past storm (replay) | CelesTrak `SpaceData/SW-All.csv`: daily Kp/ap/F10.7 since 1957, observed rows only |
+| Storm-time index | Kyoto Dst (quicklook, provisional) via NOAA SWPC `/products/kyoto-dst.json` |
+| Ionosphere (GPS context) | NOAA GloTEC total electron content; shown as peak TEC and L1 range delay, does not change severity |
 | Upcoming and recent launches | Launch Library 2 (`ll.thespacedevs.com`) |
 | Recently launched objects | CelesTrak GP `GROUP=last-30-days` |
 
-The dashboard requests live assessments every five minutes. The backend caches each NOAA feed in memory for five minutes and saves successful responses to `backend/data/live_cache/`. Launch Library 2 and CelesTrak responses are stored in `backend/data/launch_cache/` and reused for one hour before the next online fetch. If a feed request fails or `OFFLINE=1`, loaders use the local snapshot when available. The **Data sources** panel shows provenance; cached launch times and forecast windows may be stale.
+The dashboard requests live assessments every five minutes. The backend caches each NOAA feed in memory for five minutes and saves successful responses to `backend/data/live_cache/`. Launch Library 2 and CelesTrak responses are stored in `backend/data/launch_cache/`; Launch Library 2 is reused for one hour and CelesTrak for three hours (CelesTrak refuses repeat downloads within two hours) before the next online fetch. If a feed request fails or `OFFLINE=1`, loaders use the local snapshot when available. The **Data sources** panel shows provenance; cached launch times and forecast windows may be stale.
 
 ## API
 

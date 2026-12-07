@@ -112,3 +112,38 @@ def test_starlink_replay_coas():
     r = replay_coas("starlink-2022")
     assert r["plan"]["severity"] >= 3
     assert r["recommended"] in ("COA-2", "COA-3")
+
+
+def test_history_event_from_celestrak_csv():
+    from app import events, history
+    ev = history.build_event("sw-2003-10-28-7")
+    assert len(ev["steps"]) == 56 and max(s["kp"] for s in ev["steps"]) >= 9.0
+    tl = events.timeline("sw-2003-10-28-7")
+    assert max(s["g"] for s in tl["steps"]) == 5
+
+
+def test_history_rejects_predicted_and_bad_ids():
+    import pytest
+    from app import events, history
+    with pytest.raises(KeyError):
+        history.build_event("sw-2040-01-01-3")
+    with pytest.raises(KeyError):
+        history.build_event("sw-2003-10-28-99")
+    with pytest.raises(KeyError):
+        events.load("../../etc/passwd")
+
+
+def test_tec_summary_and_l1_delay():
+    from app.sources import summarize_tec
+    geo = {"time_tag": "2026-12-07T16:45:00Z", "features": [
+        {"geometry": {"coordinates": [10.0, 5.0]}, "properties": {"tec": 100.0, "quality_flag": 0}},
+        {"geometry": {"coordinates": [20.0, 50.0]}, "properties": {"tec": 10.0, "quality_flag": 0}},
+        {"geometry": {"coordinates": [30.0, 0.0]}, "properties": {"tec": 250.0, "quality_flag": 1}}]}
+    t = summarize_tec(geo)
+    assert t["max_tecu"] == 100.0 and t["max_lat"] == 5.0 and t["l1_delay_m"] == 16.2 and t["n_cells"] == 2
+    assert summarize_tec({"features": []}) is None
+
+
+def test_dst_class():
+    from app.impacts import dst_class
+    assert dst_class(-10) == "quiet" and dst_class(-120) == "intense storm" and dst_class(-300) == "super storm"

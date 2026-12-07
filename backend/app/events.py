@@ -1,10 +1,12 @@
 """Historical event replay from archived indices."""
 import json
+import re
 import pathlib
 from datetime import datetime
 from functools import lru_cache
 from statistics import mean
 
+from . import history
 from .assets import with_extra
 from .impacts import assess
 from .scales import kp_to_ap
@@ -14,12 +16,16 @@ EVENTS = pathlib.Path(__file__).resolve().parents[1] / "data" / "events"
 
 @lru_cache(maxsize=None)
 def load(event_id: str) -> dict:
+    if event_id.startswith(history.PREFIX):
+        return history.build_event(event_id)
+    if not re.fullmatch(r"[a-z0-9-]+", event_id):
+        raise KeyError(event_id)
     return json.loads((EVENTS / f"{event_id}.json").read_text())
 
 
 def list_events() -> list[dict]:
     return [{k: e[k] for k in ("id", "title", "start", "end", "summary")}
-            for e in (load(p.stem) for p in sorted(EVENTS.glob("*.json")))]
+            for e in (load(p.stem) for p in sorted(EVENTS.glob("*.json")))] + history.presets()
 
 
 def env_at(ev: dict, i: int) -> dict:

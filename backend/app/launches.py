@@ -13,6 +13,7 @@ OFFLINE = os.environ.get("OFFLINE", "0") == "1"
 LL2 = os.environ.get("LL2_BASE_URL", "https://ll.thespacedevs.com/2.3.0")
 CELESTRAK = os.environ.get("CELESTRAK_BASE_URL", "https://celestrak.org")
 TTL_S = 3600  # LL2 free tier allows ~15 requests/hour
+CELESTRAK_TTL_S = 3 * 3600  # CelesTrak refuses a repeat of the same query within 2 hours (HTTP 403)
 MU_KM = 398600.4418
 R_EARTH_KM = 6378.137
 
@@ -33,7 +34,7 @@ ORBIT_PROFILES = {
 
 def _get(name: str) -> tuple[object, str]:
     path = CACHE / f"{name}.json"
-    if path.exists() and time.time() - path.stat().st_mtime < TTL_S:
+    if path.exists() and time.time() - path.stat().st_mtime < (CELESTRAK_TTL_S if name.startswith("celestrak") else TTL_S):
         _status[name] = "cache (fresh)"
         return json.loads(path.read_text()), "live"
     if not OFFLINE:

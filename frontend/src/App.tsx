@@ -35,6 +35,9 @@ export default function App() {
   const [live, setLive] = useState<Live | null>(null)
   const [events, setEvents] = useState<EventMeta[]>([])
   const [eventId, setEventId] = useState('starlink-2022')
+  const [histRange, setHistRange] = useState<{ start: string | null; end: string | null; max_days: number } | null>(null)
+  const [histStart, setHistStart] = useState('2024-10-09')
+  const [histDays, setHistDays] = useState(6)
   const [tl, setTl] = useState<TL | null>(null)
   const [index, setIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -62,6 +65,7 @@ export default function App() {
     coaApi.recent().then(setRecent).catch(() => {})
     coaApi.sources().then(setSrcs).catch(() => {})
     coaApi.alerts().then(setAlerts).catch(() => {})
+    coaApi.historyRange().then(setHistRange).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -168,7 +172,7 @@ export default function App() {
   const livePoints: TPoint[] = useMemo(() => (live ? live.kp_series.map((p) => ({ time: p.time, kp: p.kp, sev: 0, kind: p.kind })) : []), [live])
   const replayMarks = useMemo(() => {
     if (!tl) return []
-    const marks = tl.annotations.slice(0, 1).map((a) => ({ time: a.time, label: 'Launch', color: '#58a6ff' }))
+    const marks = tl.annotations.slice(0, 1).map((a) => ({ time: a.time, label: tl.deployment_asset ? 'Launch' : a.label, color: '#58a6ff' }))
     if (tl.first_high_drag_flag) marks.unshift({ time: tl.first_high_drag_flag, label: 'First HIGH drag flag', color: '#f85149' })
     return marks
   }, [tl])
@@ -238,6 +242,7 @@ export default function App() {
                 <div className="controls">
                   <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
                     {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
+                    {!events.some((e) => e.id === eventId) && <option value={eventId}>Custom: {eventId.slice(3, 13)}</option>}
                   </select>
                   <button onClick={() => setIndex((i) => Math.max(0, i - 1))}>◀</button>
                   <button onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
@@ -247,6 +252,15 @@ export default function App() {
                     <span className="muted">{s.time < deployment.deploy_time ? `T-${((depTime - Date.parse(s.time)) / 3600e3).toFixed(1)} h to launch` : `T+${((Date.parse(s.time) - depTime) / 3600e3).toFixed(1)} h after launch`}</span>
                   )}
                 </div>
+                {histRange?.start && (
+                  <div className="coa-params">
+                    <span>Replay any past storm:</span>
+                    <label>Start (UTC) <input type="date" style={{ width: 130 }} min={histRange.start} max={histRange.end ?? undefined} value={histStart} onChange={(e) => setHistStart(e.target.value)} /></label>
+                    <label>Days <input type="number" min={1} max={histRange.max_days} value={histDays} onChange={(e) => setHistDays(Number(e.target.value))} /></label>
+                    <button className="why" onClick={() => { setError(''); setEventId(`sw-${histStart}-${Math.max(1, Math.min(histRange.max_days, histDays || 1))}`) }}>Load</button>
+                    <span className="muted small">CelesTrak Kp/ap/F10.7 archive, {histRange.start.slice(0, 4)} to {histRange.end}</span>
+                  </div>
+                )}
                 <Timeline points={replayPoints} index={index} onIndex={(i) => { setPlaying(false); setIndex(i) }} marks={replayMarks}
                   sevLabel={deployment ? 'Deployment-orbit drag risk' : 'Overall mission risk'} />
                 {dep && (
@@ -259,7 +273,7 @@ export default function App() {
                 )}
                 {tl?.first_high_drag_flag && tl.lead_hours_before_deploy != null && (
                   <div className="callout">
-                    First HIGH drag-risk flag for the {deployment?.alt_km} km deployment orbit: <b>{fmtTime(tl.first_high_drag_flag)}</b>, <b>{tl.lead_hours_before_deploy.toFixed(1)} h before launch</b>, computed from archived GFZ Kp/ap and F10.7 only.
+                    First HIGH drag-risk flag for the {deployment?.alt_km} km deployment orbit: <b>{fmtTime(tl.first_high_drag_flag)}</b>, <b>{tl.lead_hours_before_deploy.toFixed(1)} h before launch</b>, computed from archived Kp/ap and F10.7 only.
                   </div>
                 )}
                 {tl && !tl.deployment_asset && <div className="callout info">{tl.summary}</div>}
