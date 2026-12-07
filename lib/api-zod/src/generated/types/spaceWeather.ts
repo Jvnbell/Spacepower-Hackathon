@@ -8,8 +8,10 @@
 import type { Alert } from './alert';
 import type { Aurora } from './aurora';
 import type { Conditions } from './conditions';
+import type { Exposure } from './exposure';
 import type { Period } from './period';
 import type { Source } from './source';
+import type { Tec } from './tec';
 
 export interface SpaceWeather {
   generatedAt: string;
@@ -18,6 +20,8 @@ export interface SpaceWeather {
   periods: Period[];
   alerts: Alert[];
   aurora: Aurora;
+  tec: Tec | null;
+  exposure: Exposure[];
   sources: Source[];
   disclaimer: string;
   scalesUrl: string;

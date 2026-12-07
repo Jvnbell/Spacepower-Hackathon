@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { DragRef } from './dragRef';
 import type { Impact } from './impact';
 import type { PeriodKind } from './periodKind';
 
@@ -24,8 +25,17 @@ export interface Period {
   r: number | null;
   /** @nullable */
   ap: number | null;
-  /** @nullable */
+  /**
+     * F10.7 solar radio flux used for the period
+     * @nullable
+     */
   radioFlux: number | null;
+  /**
+     * Average F10.7 used as the 81-day mean
+     * @nullable
+     */
+  f81: number | null;
+  drag: DragRef[];
   /** @nullable */
   radiationProbability: number | null;
   /** @nullable */

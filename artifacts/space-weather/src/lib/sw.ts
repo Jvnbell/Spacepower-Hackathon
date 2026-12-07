@@ -31,9 +31,9 @@ export function scaleSev(v: number | null | undefined): Sev {
 
 export function kpSev(kp: number | null | undefined): Sev {
   if (kp == null) return "unknown";
-  if (kp < 4) return "green";
-  if (kp < 5) return "yellow";
-  if (kp < 7) return "orange";
+  if (kp < 3.5) return "green";
+  if (kp < 4.5) return "yellow";
+  if (kp < 6.5) return "orange";
   return "red";
 }
 
@@ -43,10 +43,9 @@ export function maxSev(list: Sev[]): Sev {
   return best;
 }
 
-/** Kp -> G scale per NOAA (Kp5=G1 ... Kp9=G5) */
+/** Kp -> NOAA G scale in thirds: 5- (4.67) is G1; 9- (8.67) is G4; only 9o is G5. Mirrors the API's gFromKp. */
 export function kpToG(kp: number): number {
-  if (kp < 5) return 0;
-  return Math.min(5, Math.floor(kp) - 4);
+  return kp < 4.5 ? 0 : kp < 5.5 ? 1 : kp < 6.5 ? 2 : kp < 7.5 ? 3 : kp < 8.84 ? 4 : 5;
 }
 
 export type ImpactId = "pnt" | "hf" | "satcom" | "drag" | "charging" | "radar";

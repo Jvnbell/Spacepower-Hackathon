@@ -12,4 +12,6 @@ export type PeriodKind = typeof PeriodKind[keyof typeof PeriodKind];
 export const PeriodKind = {
   forecast: 'forecast',
   outlook: 'outlook',
+  replay: 'replay',
+  whatif: 'whatif',
 } as const;

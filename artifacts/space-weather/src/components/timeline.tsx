@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pause, Play, SkipBack, SkipForward, Crosshair } from "lucide-react";
+import { Pause, Play, SkipBack, SkipForward, Crosshair, Flag } from "lucide-react";
 import type { Period } from "@workspace/api-client-react";
 import { fmtDay, fmtUtc, kpSev, SEV_HEX } from "@/lib/sw";
 
@@ -13,7 +13,7 @@ const G_BANDS = [
 ];
 const MAX = 9.5;
 
-export function Timeline({ periods, index, onChange, nowIndex }: { periods: Period[]; index: number; onChange: (i: number) => void; nowIndex: number }) {
+export function Timeline({ periods, index, onChange, nowIndex, marker, flag }: { periods: Period[]; index: number; onChange: (i: number) => void; nowIndex: number; marker?: { index: number; label: string } | null; flag?: { index: number; label: string } | null }) {
   const [playing, setPlaying] = useState(false);
   const idxRef = useRef(index);
   idxRef.current = index;
@@ -61,12 +61,15 @@ export function Timeline({ periods, index, onChange, nowIndex }: { periods: Peri
             {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />} {playing ? "Pause" : "Play"}
           </button>
           <button className={btn} onClick={() => onChange(Math.min(periods.length - 1, index + 1))} aria-label="Next period" data-testid="button-next-period"><SkipForward className="h-3.5 w-3.5" /></button>
-          <button className={btn} onClick={() => onChange(nowIndex)} aria-label="Jump to now" title="Jump to current period" data-testid="button-now"><Crosshair className="h-3.5 w-3.5" /></button>
+          {nowIndex >= 0 && <button className={btn} onClick={() => onChange(nowIndex)} aria-label="Jump to now" title="Jump to current period" data-testid="button-now"><Crosshair className="h-3.5 w-3.5" /></button>}
+          {marker && <button className={btn} onClick={() => onChange(marker.index)} aria-label="Jump to event marker" title={marker.label} data-testid="button-marker"><Flag className="h-3.5 w-3.5" /></button>}
         </div>
         <div className="font-mono text-xs" data-testid="text-selected-period">
           <span className="text-primary font-semibold">DAY {sel.day}</span> · {fmtUtc(sel.time)} → {fmtUtc(sel.endTime, false)}
         </div>
-        {sel.kind === "outlook" ? (
+        {sel.kind === "replay" ? (
+          <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border border-dashed border-primary/60 text-primary">Replay · archived 3-hourly · hindsight</span>
+        ) : sel.kind === "outlook" ? (
           <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border border-dashed border-primary/60 text-primary">27-day outlook · lower confidence</span>
         ) : (
           <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded border border-accent/50 text-accent">3-day forecast</span>
@@ -110,6 +113,8 @@ export function Timeline({ periods, index, onChange, nowIndex }: { periods: Peri
                         backgroundImage: outlook && p.kp != null ? "repeating-linear-gradient(135deg, transparent 0 3px, hsl(222 47% 5% / .45) 3px 5px)" : undefined,
                       }}
                     />
+                    {marker && i === marker.index && <span className="absolute inset-y-0 left-1/2 border-l-2 border-dashed border-[#e8eefc]/80 pointer-events-none" title={marker.label} />}
+                    {flag && i === flag.index && <span className="absolute top-0 left-1/2 -translate-x-1/2 text-[8px] font-mono text-accent bg-background/80 px-0.5 rounded pointer-events-none">FLAG</span>}
                     {i === nowIndex && <span className="absolute -top-0 left-1/2 -translate-x-1/2 text-[8px] font-mono text-accent">NOW</span>}
                   </button>
                 );
@@ -133,6 +138,12 @@ export function Timeline({ periods, index, onChange, nowIndex }: { periods: Peri
             aria-label="Select forecast period"
             data-testid="input-period-slider"
           />
+          {(marker || flag) && (
+            <div className="mt-1 flex flex-wrap gap-x-4 text-[10px] font-mono text-muted-foreground">
+              {marker && <span><span className="text-foreground">Dashed line</span> = {marker.label}</span>}
+              {flag && <span><span className="text-accent">FLAG</span> = {flag.label}</span>}
+            </div>
+          )}
           {firstOutlook > 0 && (
             <div className="mt-1 text-[10px] text-muted-foreground">
               3-hour steps for the first 3 UTC days (NOAA 3-day forecast). Days 4-10 are daily maximum Kp from the 27-day outlook (hatched, wider): lower confidence, planning use only. Lines mark G thresholds Kp5/6/7/8/9. Gaps (--) = no Kp provided; not interpolated.

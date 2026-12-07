@@ -1,81 +1,89 @@
-# Space Weather Mission Impact
+# Spacepower-Hackathon: Space Weather Mission Impact
 
-This hackathon dashboard translates public NOAA Space Weather Prediction Center (SWPC) data into qualitative mission-impact assessments. Select a period on the ten-day UTC timeline to see risk, reasoning, and suggested checks for GPS/PNT, HF, SATCOM, LEO drag, spacecraft charging, and radar. The dashboard also shows current conditions, recent alerts, feed status, and an interactive globe.
+An unclassified hackathon dashboard that translates public NOAA SWPC space-weather data into explainable, qualitative mission-impact screening on an interactive 3D Earth, over a ten-day horizon. The use case it answers is in [`Use Case # 1`](./Use%20Case%20%23%201).
 
-## Run locally
+> Hackathon decision support, not an operational warning system. Every impact is screening guidance that needs operator verification.
 
-Use Node.js 24 (the Replit runtime), pnpm, and the workspace lockfile. No API key, sign-in, or PostgreSQL connection is required for the dashboard or its API.
+## Branches
 
-From the repository root:
+- `replit` — this branch: the Replit-built pnpm/TypeScript app described below. All Replit changes are pushed here only, never to `main`.
+- `main` — owned by teammates.
 
-```sh
-pnpm install --frozen-lockfile
-PORT=8080 pnpm --filter @workspace/api-server run dev
-```
+## What it does
 
-If pnpm reports `ERR_PNPM_OUTDATED_LOCKFILE` for the mockup sandbox's Zod catalog entry, check the pnpm version and workspace lockfile. For local troubleshooting only, `pnpm install --no-frozen-lockfile` allows pnpm to update the lockfile; review any generated diff before committing it.
+Three modes run through the same impact rules and drag model, so results are directly comparable:
 
-In another terminal at the root, run the Vite dev server with a local `/api` proxy:
+- **Live** — ten-day timeline: days 1–3 in 3-hour periods from the NOAA Kp forecast; days 4–10 as daily periods from the 27-day outlook, labelled lower confidence.
+- **Replay** — re-runs archived observed Kp/ap and F10.7 (CelesTrak SW-All.csv, 1957–present) through the mission rules. Curated events: Starlink Group 4-7 loss (Feb 2022), Gannon storm (May 2024), Halloween storms (Oct 2003), St. Patrick's Day storm (Mar 2015), or any custom window up to 14 days. Each replay computes a key finding; for Starlink 2022 the 210 km deployment orbit is flagged DEGRADED drag 12.2 h before launch while NOAA's headline level was only G1.
+- **What-if** — operator-entered Kp, F10.7, R, S and optional electron flux; impacts and fleet exposure update immediately. Not a forecast.
 
-```sh
-PORT=24426 BASE_PATH=/ pnpm --filter @workspace/space-weather exec node --input-type=module -e '
-import { createServer } from "vite";
-const server = await createServer({ server: { proxy: { "/api": "http://127.0.0.1:8080" } } });
-await server.listen();
-server.printUrls();
-'
-```
+Across all modes:
 
-Open <http://localhost:24426>. The browser makes same-origin `/api` requests: the Replit router forwards them in managed deployments, and the proxy above does so locally. `pnpm --filter @workspace/space-weather run dev` alone does not proxy the API. On Replit, use the [managed workflows](replit.md#managed-workflows) instead of the local proxy.
+- **Conditions** — observed Kp, NOAA G/S/R, solar wind speed/Bz/density (real-time L1, active spacecraft), GOES flare class, Kyoto Dst (latest and 24 h minimum), F10.7, ≥10 MeV protons, ≥2 MeV electrons (GEO charging alert at 1,000 pfu), GloTEC peak TEC and GPS L1 delay.
+- **Mission impacts per period** — six areas rated green / yellow / orange / red / unknown, each with a summary, recommended action and the NOAA-scale reasoning: GPS / PNT accuracy, HF communications, SATCOM / UHF scintillation, LEO drag / tracking custody, spacecraft charging / single-event upsets, radar / space domain awareness.
+- **Thermosphere drag model** — Jacchia exospheric temperature driven by F10.7, its 81-day mean and Kp, with a Bates–Walker density profile. Gives density increase vs quiet, along-track error after 24 h and decay rate at 250/400/550 km and per satellite. A global-mean screening model, not NRLMSIS or orbit determination.
+- **Real satellites on the 3D globe** — ~110 public CelesTrak element sets (stations, GPS, weather, Starlink sample, GEO) propagated client-side with SGP4 and coloured by their exposure for the selected period; click for details. GloTEC TEC and OVATION aurora layers, day/night terminator.
+- **Fleet exposure** — satellites ranked by severity, with driver (drag, PNT, charging/SATCOM) and drag numbers.
+- **Operator decisions** — approve/reject each recommendation with operator name and note; stored in an append-only PostgreSQL log. Decisions are recorded, never executed.
+- **Mission brief** — copyable plain-text UNCLASSIFIED brief for the current mode and period.
+- **Alerts feed and source health** — NOAA messages from the last 24 h plus unexpired warnings; every feed shown as available, stale or unavailable. Missing data shows N/A or Unknown, never a nominal value.
 
-### Configuration and checks
+## Data sources
 
-| Variable | Used by | Purpose |
-|---|---|---|
-| `PORT` | API startup, Vite dev/build/preview | Required. Run the API and UI on different ports; Replit uses `8080` and `24426`, respectively. |
-| `BASE_PATH` | Vite dev/build/preview | Required. Use `/` for root hosting; this does not change the client's `/api` routes. |
-| `LOG_LEVEL` | API logger | Optional; defaults to `info`. |
-| `NODE_ENV` | API logger, Vite config | The API dev script sets `development`; Replit sets `production` for its deployed API. Vite's Replit-only development plugins also require `REPL_ID`. |
+All public and free, fetched server-side with no API key:
 
-```sh
-pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/space-weather.test.ts
-pnpm run typecheck
-PORT=24426 BASE_PATH=/ pnpm run build
-```
+- NOAA SWPC (`https://services.swpc.noaa.gov`, cached 3 minutes): planetary Kp, 3-day Kp forecast, NOAA scales, alerts, real-time solar wind plasma and magnetic field, GOES X-rays, protons and electrons, OVATION aurora, 27-day outlook, Kyoto Dst, F10.7 flux, GloTEC.
+- CelesTrak (cached on disk because CelesTrak refuses repeat downloads within 2 hours): GP element sets (3 h) and SW-All.csv space weather history (24 h).
 
-The build creates the API bundle at `artifacts/api-server/dist/index.mjs` and frontend static files in `artifacts/space-weather/dist/public`. Serve the frontend and the API under the same origin with `/api` routed to Express. The API needs outbound HTTPS access to the public SWPC feeds; this implementation has no disk cache or offline fixtures for normal operation.
-
-## Architecture and data flow
-
-```mermaid
-flowchart LR
-    NOAA["Public NOAA SWPC feeds"] --> Feeds["Express API: fetch, normalize, check freshness"]
-    Feeds <--> Cache["Three-minute in-memory feed cache"]
-    Feeds --> Snapshot["Assemble ten-day UTC snapshot"]
-    Rules["Qualitative mission impact rules"] --> Snapshot
-    Snapshot --> API["GET /api/space-weather: Zod-validated JSON"]
-    Spec["OpenAPI spec"] --> API
-    Spec --> Client["Generated React Query client"]
-    API --> Client
-    Client --> Dashboard["React dashboard: conditions, timeline, globe, and impacts"]
-```
-
-- `artifacts/api-server/src/lib/noaa.ts` fetches and normalizes Kp, NOAA scales, solar wind, GOES X-rays, OVATION, forecasts, outlook, and alerts. Feed failures are isolated; stale or unavailable inputs remain explicit, not replaced with fabricated values.
-- `artifacts/api-server/src/lib/space-weather.ts` assembles the forecast periods and source metadata. `mission-impacts.ts` derives qualitative severity, reasoning, and suggested operator checks.
-- `artifacts/space-weather/src/` renders the dashboard. It refreshes the snapshot on a three-minute interval and offers a manual refresh.
+Probabilities NOAA publishes for S and R events are shown as probabilities; they are never turned into forecast S/R levels.
 
 ## API
 
-| Route | Response |
-|---|---|
-| `GET /api/healthz` | Process health (`{"status":"ok"}`); it does not check NOAA availability. |
-| `GET /api/space-weather` | Current conditions, forecast periods and impacts, alerts, OVATION data, and source freshness/status. Missing inputs are nullable; check `sources` before interpreting the snapshot. Responses have `Cache-Control: public, max-age=60`. |
+Served under `/api` (spec: `lib/api-spec/openapi.yaml`):
 
-The contract lives in [`lib/api-spec/openapi.yaml`](lib/api-spec/openapi.yaml). After changing it, run `pnpm --filter @workspace/api-spec run codegen` to regenerate the React client and Zod schemas.
+| Endpoint | Returns |
+| --- | --- |
+| `GET /api/space-weather` | Current conditions, ten-day periods with impacts and drag profile, TEC, fleet exposure, alerts, aurora, source status and disclaimer |
+| `GET /api/satellites` | Sample fleet with orbital regime and OMM elements |
+| `GET /api/replay/events` | Curated storms and archive date range |
+| `GET /api/replay?event=…` or `?start=YYYY-MM-DD&days=N` | Replay periods, impacts, exposure, key finding and limitations |
+| `POST /api/whatif` | Impacts and exposure for `{kp, f107, r, s, electronFlux?}` |
+| `GET` / `POST /api/decisions` | Operator decision log |
+| `GET /api/healthz` | `{ "status": "ok" }` |
 
-## Interpreting the dashboard
+## Run locally
 
-- **Days 1–3:** three-hour Kp periods. **Days 4–10:** lower-confidence daily maximum Kp from the 27-day outlook. Radio and radiation probabilities are not deterministic R/S levels.
-- OVATION is the latest short-term snapshot, not a ten-day aurora forecast. Future latitude overlays and orbit rings are illustrative, not forecasts or tracked satellites.
-- The alert feed shows recent messages and still-valid timed messages. Verify cancellations and current guidance with NOAA.
-- Suggested checks require operator judgment. This is not an operational warning system, a mission-specific performance forecast, or an orbital density or decay model.
+Requires Node.js 24 and pnpm.
+
+```bash
+pnpm install
+pnpm --filter @workspace/api-server run dev     # API on $PORT (8080 on Replit)
+pnpm --filter @workspace/space-weather run dev  # dashboard; needs PORT and BASE_PATH set
+```
+
+On Replit these run as the `artifacts/api-server: API Server` and `artifacts/space-weather: web` workflows.
+
+Checks:
+
+```bash
+pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/space-weather.test.ts
+pnpm run typecheck
+pnpm run build
+pnpm --filter @workspace/api-spec run codegen   # after editing openapi.yaml
+```
+
+## Secrets
+
+No API key or sign-in is needed. PostgreSQL (`DATABASE_URL`) stores only the operator decision log; run `pnpm --filter @workspace/db run push` once to create the table. The hackathon dataset catalog key is kept as the `HACKATHON_API_KEY` secret (sent as the `X-API-Key` header to `https://spacepower.hackathon.maximus.com/api/datasets/?event_id=1`); the current code does not call the catalog yet. Never hardcode it.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `artifacts/space-weather/` | React + Vite dashboard: modes, globe with SGP4 satellites, timeline, impacts, fleet, decisions, brief |
+| `artifacts/api-server/` | Express 5 API: NOAA/CelesTrak fetch and cache, thermosphere model, exposure, replay, what-if, decisions, tests |
+| `artifacts/mockup-sandbox/` | Replit component preview server |
+| `lib/api-spec/` | OpenAPI spec and Orval config |
+| `lib/api-client-react/`, `lib/api-zod/` | Generated React Query hooks and Zod schemas |
+| `lib/db/` | Drizzle/PostgreSQL schema (operator decision log) |
+| `replit.md` | Notes for the Replit agent |

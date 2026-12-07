@@ -21,21 +21,35 @@ export const GetSpaceWeatherResponse = zod.object({
   "r": zod.number().nullable(),
   "windSpeed": zod.number().nullable(),
   "bz": zod.number().nullable(),
+  "density": zod.number().nullable(),
   "flareClass": zod.string().nullable(),
-  "time": zod.string().nullable()
+  "time": zod.string().nullable(),
+  "dst": zod.number().nullable(),
+  "dstMin24h": zod.number().nullable(),
+  "f107": zod.number().nullable(),
+  "protonFlux10MeV": zod.number().nullable(),
+  "electronFlux2MeV": zod.number().nullable()
 }),
   "periods": zod.array(zod.object({
   "time": zod.string(),
   "endTime": zod.string(),
   "day": zod.int(),
-  "kind": zod.enum(['forecast', 'outlook']),
+  "kind": zod.enum(['forecast', 'outlook', 'replay', 'whatif']),
   "confidence": zod.string(),
   "kp": zod.number().nullable(),
   "g": zod.number().nullable(),
   "s": zod.number().nullable(),
   "r": zod.number().nullable(),
   "ap": zod.number().nullable(),
-  "radioFlux": zod.number().nullable(),
+  "radioFlux": zod.number().nullable().describe('F10.7 solar radio flux used for the period'),
+  "f81": zod.number().nullable().describe('Average F10.7 used as the 81-day mean'),
+  "drag": zod.array(zod.object({
+  "altitudeKm": zod.number(),
+  "densityRatio": zod.number(),
+  "alongTrackKm24h": zod.number(),
+  "decayKmPerDay": zod.number(),
+  "level": zod.int()
+})),
   "radiationProbability": zod.number().nullable(),
   "radioProbability": zod.number().nullable(),
   "impacts": zod.array(zod.object({
@@ -56,6 +70,22 @@ export const GetSpaceWeatherResponse = zod.object({
   "time": zod.string().nullable(),
   "coordinates": zod.array(zod.array(zod.number())).describe('NOAA OVATION longitude, latitude, probability percent triples, downsampled for rendering')
 }),
+  "tec": zod.union([zod.object({
+  "time": zod.string().nullable(),
+  "peakTecu": zod.number(),
+  "peakLat": zod.number(),
+  "peakLon": zod.number(),
+  "medianTecu": zod.number(),
+  "l1DelayM": zod.number(),
+  "grid": zod.array(zod.array(zod.number())).describe('Downsampled GloTEC longitude, latitude, TECU triples')
+}),zod.null()]),
+  "exposure": zod.array(zod.object({
+  "satId": zod.string(),
+  "driver": zod.string(),
+  "severity": zod.array(zod.enum(['green', 'yellow', 'orange', 'red', 'unknown'])),
+  "densityRatio": zod.array(zod.number().nullable()),
+  "alongTrackKm24h": zod.array(zod.number().nullable())
+})),
   "sources": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -67,6 +97,270 @@ export const GetSpaceWeatherResponse = zod.object({
 })),
   "disclaimer": zod.string(),
   "scalesUrl": zod.string()
+})
+
+
+/**
+ * @summary Sample fleet of public CelesTrak element sets for SGP4 propagation
+ */
+export const GetSatellitesResponse = zod.object({
+  "satellites": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "group": zod.string(),
+  "regime": zod.enum(['LEO', 'MEO', 'GEO', 'HEO']),
+  "perigeeKm": zod.number(),
+  "apogeeKm": zod.number(),
+  "inclination": zod.number(),
+  "synthetic": zod.boolean(),
+  "omm": zod.record(zod.string(), zod.union([zod.string(),zod.number()]))
+})),
+  "sources": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "url": zod.string(),
+  "status": zod.enum(['available', 'stale', 'unavailable']),
+  "fetchedAt": zod.string().nullable(),
+  "observedAt": zod.string().nullable(),
+  "error": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Curated historical storms and archive coverage
+ */
+export const ListReplayEventsResponse = zod.object({
+  "events": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "start": zod.string(),
+  "days": zod.int(),
+  "summary": zod.string(),
+  "marker": zod.union([zod.object({
+  "time": zod.string(),
+  "label": zod.string()
+}),zod.null()])
+})),
+  "range": zod.object({
+  "start": zod.string().nullable(),
+  "end": zod.string().nullable(),
+  "maxDays": zod.int()
+})
+})
+
+
+/**
+ * @summary Replay a curated event or a custom archive window through the mission rules
+ */
+export const GetReplayQueryParams = zod.object({
+  "event": zod.coerce.string().optional(),
+  "start": zod.coerce.string().optional(),
+  "days": zod.coerce.number().int().optional()
+})
+
+export const GetReplayResponse = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "summary": zod.string(),
+  "start": zod.string(),
+  "days": zod.int(),
+  "marker": zod.union([zod.object({
+  "time": zod.string(),
+  "label": zod.string()
+}),zod.null()]),
+  "finding": zod.string(),
+  "flag": zod.union([zod.object({
+  "time": zod.string(),
+  "leadHours": zod.number().nullable(),
+  "g": zod.number().nullable()
+}),zod.null()]),
+  "periods": zod.array(zod.object({
+  "time": zod.string(),
+  "endTime": zod.string(),
+  "day": zod.int(),
+  "kind": zod.enum(['forecast', 'outlook', 'replay', 'whatif']),
+  "confidence": zod.string(),
+  "kp": zod.number().nullable(),
+  "g": zod.number().nullable(),
+  "s": zod.number().nullable(),
+  "r": zod.number().nullable(),
+  "ap": zod.number().nullable(),
+  "radioFlux": zod.number().nullable().describe('F10.7 solar radio flux used for the period'),
+  "f81": zod.number().nullable().describe('Average F10.7 used as the 81-day mean'),
+  "drag": zod.array(zod.object({
+  "altitudeKm": zod.number(),
+  "densityRatio": zod.number(),
+  "alongTrackKm24h": zod.number(),
+  "decayKmPerDay": zod.number(),
+  "level": zod.int()
+})),
+  "radiationProbability": zod.number().nullable(),
+  "radioProbability": zod.number().nullable(),
+  "impacts": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "summary": zod.string(),
+  "action": zod.string(),
+  "why": zod.string()
+}))
+})),
+  "satellites": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "group": zod.string(),
+  "regime": zod.enum(['LEO', 'MEO', 'GEO', 'HEO']),
+  "perigeeKm": zod.number(),
+  "apogeeKm": zod.number(),
+  "inclination": zod.number(),
+  "synthetic": zod.boolean(),
+  "omm": zod.record(zod.string(), zod.union([zod.string(),zod.number()]))
+})).describe('Extra synthetic satellites for this scenario (e.g. a historical deployment orbit)'),
+  "exposure": zod.array(zod.object({
+  "satId": zod.string(),
+  "driver": zod.string(),
+  "severity": zod.array(zod.enum(['green', 'yellow', 'orange', 'red', 'unknown'])),
+  "densityRatio": zod.array(zod.number().nullable()),
+  "alongTrackKm24h": zod.array(zod.number().nullable())
+})),
+  "source": zod.object({
+  "url": zod.string(),
+  "fetchedAt": zod.string().nullable(),
+  "stale": zod.boolean()
+}),
+  "limitations": zod.string()
+})
+
+
+/**
+ * @summary Assess operator-entered conditions with the same rules and drag model
+ */
+export const runWhatIfBodyKpMin = 0;
+export const runWhatIfBodyKpMax = 9;
+
+export const runWhatIfBodyF107Min = 60;
+export const runWhatIfBodyF107Max = 350;
+
+export const runWhatIfBodyRMin = 0;
+export const runWhatIfBodyRMax = 5;
+
+export const runWhatIfBodySMin = 0;
+export const runWhatIfBodySMax = 5;
+
+export const runWhatIfBodyElectronFluxMin = 0;
+
+
+
+export const RunWhatIfBody = zod.object({
+  "kp": zod.number().min(runWhatIfBodyKpMin).max(runWhatIfBodyKpMax),
+  "f107": zod.number().min(runWhatIfBodyF107Min).max(runWhatIfBodyF107Max),
+  "r": zod.int().min(runWhatIfBodyRMin).max(runWhatIfBodyRMax),
+  "s": zod.int().min(runWhatIfBodySMin).max(runWhatIfBodySMax),
+  "electronFlux": zod.number().min(runWhatIfBodyElectronFluxMin).nullish()
+})
+
+export const RunWhatIfResponse = zod.object({
+  "period": zod.object({
+  "time": zod.string(),
+  "endTime": zod.string(),
+  "day": zod.int(),
+  "kind": zod.enum(['forecast', 'outlook', 'replay', 'whatif']),
+  "confidence": zod.string(),
+  "kp": zod.number().nullable(),
+  "g": zod.number().nullable(),
+  "s": zod.number().nullable(),
+  "r": zod.number().nullable(),
+  "ap": zod.number().nullable(),
+  "radioFlux": zod.number().nullable().describe('F10.7 solar radio flux used for the period'),
+  "f81": zod.number().nullable().describe('Average F10.7 used as the 81-day mean'),
+  "drag": zod.array(zod.object({
+  "altitudeKm": zod.number(),
+  "densityRatio": zod.number(),
+  "alongTrackKm24h": zod.number(),
+  "decayKmPerDay": zod.number(),
+  "level": zod.int()
+})),
+  "radiationProbability": zod.number().nullable(),
+  "radioProbability": zod.number().nullable(),
+  "impacts": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "summary": zod.string(),
+  "action": zod.string(),
+  "why": zod.string()
+}))
+}),
+  "exposure": zod.array(zod.object({
+  "satId": zod.string(),
+  "driver": zod.string(),
+  "severity": zod.array(zod.enum(['green', 'yellow', 'orange', 'red', 'unknown'])),
+  "densityRatio": zod.array(zod.number().nullable()),
+  "alongTrackKm24h": zod.array(zod.number().nullable())
+}))
+})
+
+
+/**
+ * @summary Recent operator decisions (append-only audit log)
+ */
+export const ListDecisionsResponseItem = zod.object({
+  "id": zod.int(),
+  "createdAt": zod.string(),
+  "mode": zod.string(),
+  "scenario": zod.string(),
+  "periodTime": zod.string(),
+  "impactId": zod.string(),
+  "impactName": zod.string(),
+  "severity": zod.string(),
+  "recommendation": zod.string(),
+  "decision": zod.string(),
+  "operator": zod.string(),
+  "note": zod.string()
+})
+export const ListDecisionsResponse = zod.array(ListDecisionsResponseItem)
+
+
+/**
+ * @summary Record an operator approve/reject decision
+ */
+export const createDecisionBodyScenarioMax = 200;
+
+export const createDecisionBodyRecommendationMax = 2000;
+
+export const createDecisionBodyOperatorMax = 80;
+
+export const createDecisionBodyNoteMax = 500;
+
+
+
+export const CreateDecisionBody = zod.object({
+  "mode": zod.enum(['live', 'replay', 'whatif']),
+  "scenario": zod.string().min(1).max(createDecisionBodyScenarioMax),
+  "periodTime": zod.string(),
+  "impactId": zod.string(),
+  "impactName": zod.string(),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "recommendation": zod.string().max(createDecisionBodyRecommendationMax),
+  "decision": zod.enum(['approve', 'reject']),
+  "operator": zod.string().min(1).max(createDecisionBodyOperatorMax),
+  "note": zod.string().max(createDecisionBodyNoteMax).optional()
+})
+
+export const CreateDecisionResponse = zod.object({
+  "id": zod.int(),
+  "createdAt": zod.string(),
+  "mode": zod.string(),
+  "scenario": zod.string(),
+  "periodTime": zod.string(),
+  "impactId": zod.string(),
+  "impactName": zod.string(),
+  "severity": zod.string(),
+  "recommendation": zod.string(),
+  "decision": zod.string(),
+  "operator": zod.string(),
+  "note": zod.string()
 })
 
 

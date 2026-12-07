@@ -22,6 +22,94 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SpaceWeather"
+  /satellites:
+    get:
+      operationId: getSatellites
+      summary: Sample fleet of public CelesTrak element sets for SGP4 propagation
+      responses:
+        "200":
+          description: Satellites with orbital regime and OMM elements
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SatelliteCatalog"
+  /replay/events:
+    get:
+      operationId: listReplayEvents
+      summary: Curated historical storms and archive coverage
+      responses:
+        "200":
+          description: Replay events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplayCatalog"
+  /replay:
+    get:
+      operationId: getReplay
+      summary: Replay a curated event or a custom archive window through the mission rules
+      parameters:
+        - {name: event, in: query, required: false, schema: {type: string}}
+        - {name: start, in: query, required: false, schema: {type: string}}
+        - {name: days, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          description: Replay scenario
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Replay"
+        "400":
+          description: Invalid or unavailable window
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /whatif:
+    post:
+      operationId: runWhatIf
+      summary: Assess operator-entered conditions with the same rules and drag model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WhatIfInput"
+      responses:
+        "200":
+          description: What-if assessment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WhatIf"
+  /decisions:
+    get:
+      operationId: listDecisions
+      summary: Recent operator decisions (append-only audit log)
+      responses:
+        "200":
+          description: Decisions, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/Decision"}
+    post:
+      operationId: createDecision
+      summary: Record an operator approve/reject decision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DecisionInput"
+      responses:
+        "201":
+          description: Recorded decision
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Decision"
   /healthz:
     get:
       operationId: healthCheck
@@ -58,21 +146,34 @@ components:
         summary: {type: string}
         action: {type: string}
         why: {type: string}
+    DragRef:
+      type: object
+      required: [altitudeKm, densityRatio, alongTrackKm24h, decayKmPerDay, level]
+      properties:
+        altitudeKm: {type: number}
+        densityRatio: {type: number}
+        alongTrackKm24h: {type: number}
+        decayKmPerDay: {type: number}
+        level: {type: integer}
     Period:
       type: object
-      required: [time, endTime, day, kind, confidence, kp, g, s, r, ap, radioFlux, radiationProbability, radioProbability, impacts]
+      required: [time, endTime, day, kind, confidence, kp, g, s, r, ap, radioFlux, f81, radiationProbability, radioProbability, drag, impacts]
       properties:
         time: {type: string}
         endTime: {type: string}
         day: {type: integer}
-        kind: {type: string, enum: [forecast, outlook]}
+        kind: {type: string, enum: [forecast, outlook, replay, whatif]}
         confidence: {type: string}
         kp: {type: ["number", "null"]}
         g: {type: ["number", "null"]}
         s: {type: ["number", "null"]}
         r: {type: ["number", "null"]}
         ap: {type: ["number", "null"]}
-        radioFlux: {type: ["number", "null"]}
+        radioFlux: {type: ["number", "null"], description: F10.7 solar radio flux used for the period}
+        f81: {type: ["number", "null"], description: Average F10.7 used as the 81-day mean}
+        drag:
+          type: array
+          items: {$ref: "#/components/schemas/DragRef"}
         radiationProbability: {type: ["number", "null"]}
         radioProbability: {type: ["number", "null"]}
         impacts:
@@ -80,7 +181,7 @@ components:
           items: {$ref: "#/components/schemas/Impact"}
     Conditions:
       type: object
-      required: [kp, g, s, r, windSpeed, bz, flareClass, time]
+      required: [kp, g, s, r, windSpeed, bz, density, flareClass, time, dst, dstMin24h, f107, protonFlux10MeV, electronFlux2MeV]
       properties:
         kp: {type: ["number", "null"]}
         g: {type: ["number", "null"]}
@@ -88,8 +189,193 @@ components:
         r: {type: ["number", "null"]}
         windSpeed: {type: ["number", "null"]}
         bz: {type: ["number", "null"]}
+        density: {type: ["number", "null"]}
         flareClass: {type: ["string", "null"]}
         time: {type: ["string", "null"]}
+        dst: {type: ["number", "null"]}
+        dstMin24h: {type: ["number", "null"]}
+        f107: {type: ["number", "null"]}
+        protonFlux10MeV: {type: ["number", "null"]}
+        electronFlux2MeV: {type: ["number", "null"]}
+    Tec:
+      type: object
+      required: [time, peakTecu, peakLat, peakLon, medianTecu, l1DelayM, grid]
+      properties:
+        time: {type: ["string", "null"]}
+        peakTecu: {type: number}
+        peakLat: {type: number}
+        peakLon: {type: number}
+        medianTecu: {type: number}
+        l1DelayM: {type: number}
+        grid:
+          type: array
+          description: Downsampled GloTEC longitude, latitude, TECU triples
+          items:
+            type: array
+            items: {type: number}
+    Exposure:
+      type: object
+      required: [satId, driver, severity, densityRatio, alongTrackKm24h]
+      properties:
+        satId: {type: string}
+        driver: {type: string}
+        severity:
+          type: array
+          items: {type: string, enum: [green, yellow, orange, red, unknown]}
+        densityRatio:
+          type: array
+          items: {type: ["number", "null"]}
+        alongTrackKm24h:
+          type: array
+          items: {type: ["number", "null"]}
+    Satellite:
+      type: object
+      required: [id, name, group, regime, perigeeKm, apogeeKm, inclination, synthetic, omm]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        group: {type: string}
+        regime: {type: string, enum: [LEO, MEO, GEO, HEO]}
+        perigeeKm: {type: number}
+        apogeeKm: {type: number}
+        inclination: {type: number}
+        synthetic: {type: boolean}
+        omm:
+          type: object
+          additionalProperties:
+            oneOf: [{type: string}, {type: number}]
+    SatelliteCatalog:
+      type: object
+      required: [satellites, sources]
+      properties:
+        satellites:
+          type: array
+          items: {$ref: "#/components/schemas/Satellite"}
+        sources:
+          type: array
+          items: {$ref: "#/components/schemas/Source"}
+    Marker:
+      type: object
+      required: [time, label]
+      properties:
+        time: {type: string}
+        label: {type: string}
+    ReplayEvent:
+      type: object
+      required: [id, name, start, days, summary, marker]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        start: {type: string}
+        days: {type: integer}
+        summary: {type: string}
+        marker:
+          oneOf: [{$ref: "#/components/schemas/Marker"}, {type: "null"}]
+    ReplayCatalog:
+      type: object
+      required: [events, range]
+      properties:
+        events:
+          type: array
+          items: {$ref: "#/components/schemas/ReplayEvent"}
+        range:
+          type: object
+          required: [start, end, maxDays]
+          properties:
+            start: {type: ["string", "null"]}
+            end: {type: ["string", "null"]}
+            maxDays: {type: integer}
+    ReplayFlag:
+      type: object
+      required: [time, leadHours, g]
+      properties:
+        time: {type: string}
+        leadHours: {type: ["number", "null"]}
+        g: {type: ["number", "null"]}
+    Replay:
+      type: object
+      required: [id, name, summary, start, days, marker, finding, flag, periods, satellites, exposure, source, limitations]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        summary: {type: string}
+        start: {type: string}
+        days: {type: integer}
+        marker:
+          oneOf: [{$ref: "#/components/schemas/Marker"}, {type: "null"}]
+        finding: {type: string}
+        flag:
+          oneOf: [{$ref: "#/components/schemas/ReplayFlag"}, {type: "null"}]
+        periods:
+          type: array
+          items: {$ref: "#/components/schemas/Period"}
+        satellites:
+          type: array
+          description: Extra synthetic satellites for this scenario (e.g. a historical deployment orbit)
+          items: {$ref: "#/components/schemas/Satellite"}
+        exposure:
+          type: array
+          items: {$ref: "#/components/schemas/Exposure"}
+        source:
+          type: object
+          required: [url, fetchedAt, stale]
+          properties:
+            url: {type: string}
+            fetchedAt: {type: ["string", "null"]}
+            stale: {type: boolean}
+        limitations: {type: string}
+    WhatIfInput:
+      type: object
+      required: [kp, f107, r, s]
+      properties:
+        kp: {type: number, minimum: 0, maximum: 9}
+        f107: {type: number, minimum: 60, maximum: 350}
+        r: {type: integer, minimum: 0, maximum: 5}
+        s: {type: integer, minimum: 0, maximum: 5}
+        electronFlux: {type: ["number", "null"], minimum: 0}
+    WhatIf:
+      type: object
+      required: [period, exposure]
+      properties:
+        period: {$ref: "#/components/schemas/Period"}
+        exposure:
+          type: array
+          items: {$ref: "#/components/schemas/Exposure"}
+    DecisionInput:
+      type: object
+      required: [mode, scenario, periodTime, impactId, impactName, severity, recommendation, decision, operator]
+      properties:
+        mode: {type: string, enum: [live, replay, whatif]}
+        scenario: {type: string, minLength: 1, maxLength: 200}
+        periodTime: {type: string}
+        impactId: {type: string}
+        impactName: {type: string}
+        severity: {type: string, enum: [green, yellow, orange, red, unknown]}
+        recommendation: {type: string, maxLength: 2000}
+        decision: {type: string, enum: [approve, reject]}
+        operator: {type: string, minLength: 1, maxLength: 80}
+        note: {type: string, maxLength: 500}
+    Decision:
+      type: object
+      required: [id, createdAt, mode, scenario, periodTime, impactId, impactName, severity, recommendation, decision, operator, note]
+      properties:
+        id: {type: integer}
+        createdAt: {type: string}
+        mode: {type: string}
+        scenario: {type: string}
+        periodTime: {type: string}
+        impactId: {type: string}
+        impactName: {type: string}
+        severity: {type: string}
+        recommendation: {type: string}
+        decision: {type: string}
+        operator: {type: string}
+        note: {type: string}
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
     Alert:
       type: object
       required: [id, issuedAt, message]
@@ -110,7 +396,7 @@ components:
             items: {type: number}
     SpaceWeather:
       type: object
-      required: [generatedAt, cacheSeconds, current, periods, alerts, aurora, sources, disclaimer, scalesUrl]
+      required: [generatedAt, cacheSeconds, current, periods, alerts, aurora, tec, exposure, sources, disclaimer, scalesUrl]
       properties:
         generatedAt: {type: string}
         cacheSeconds: {type: integer}
@@ -122,6 +408,11 @@ components:
           type: array
           items: {$ref: "#/components/schemas/Alert"}
         aurora: {$ref: "#/components/schemas/Aurora"}
+        tec:
+          oneOf: [{$ref: "#/components/schemas/Tec"}, {type: "null"}]
+        exposure:
+          type: array
+          items: {$ref: "#/components/schemas/Exposure"}
         sources:
           type: array
           items: {$ref: "#/components/schemas/Source"}
