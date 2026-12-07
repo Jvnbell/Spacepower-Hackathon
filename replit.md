@@ -11,7 +11,7 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- This dashboard does not require a database, API key or sign-in.
+- This dashboard does not require a database, API key or sign-in. `HACKATHON_API_KEY` (see User preferences) is stored for the dataset catalog but not used by the code yet.
 
 ## Stack
 
@@ -32,11 +32,19 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- NOAA feeds are fetched server-side only, with no API key, and cached for three minutes; concurrent requests share one in-flight fetch.
+- A stale or unavailable feed is reported in `sources` and its values are null; stale data is never shown as current.
+- Days 1–3 use the 3-hour Kp forecast; days 4–10 use the 27-day outlook's daily maximum Kp and are labelled lower confidence.
+- S/R levels are shown only for the current period or where NOAA's scales give them; NOAA probabilities stay probabilities.
+- Impact ratings are qualitative rules on NOAA G/S/R scales (`mission-impacts.ts`), each with its reasoning in `why`.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Current conditions header: Kp, G/S/R, solar-wind speed and Bz, GOES flare class.
+- Ten-day timeline; selecting a period updates the globe and impact panel.
+- Six mission-impact areas (GPS/PNT, HF, SATCOM/UHF, LEO drag/custody, charging/SEU, radar/SDA) with severity, action and reasoning.
+- 3D globe with terminator, OVATION aurora snapshot and schematic risk markers and orbit rings.
+- Recent NOAA alerts and per-feed source health, with a partial-data banner.
 
 ## User preferences
 
