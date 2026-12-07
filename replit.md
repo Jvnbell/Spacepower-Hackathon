@@ -40,7 +40,8 @@ _Describe the high-level user-facing capabilities of this app once they exist._
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- GitHub repo `Jvnbell/Spacepower-Hackathon`: push changes ONLY to the `replit` branch. Never push to `main` or other branches.
+- Hackathon dataset catalog API key is stored as the `HACKATHON_API_KEY` secret (sent as `X-API-Key` header to `https://spacepower.hackathon.maximus.com/api/datasets/?event_id=1`). Never hardcode it.
 
 ## Gotchas
 
