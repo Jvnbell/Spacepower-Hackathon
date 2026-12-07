@@ -2,9 +2,10 @@ import { getNoaaFeeds, records, numeric, timestamp, obj, latest, parseOutlook, a
 import { gFromKp, missionImpacts, dragProfile } from "./mission-impacts";
 import { getSatellites } from "./satellites";
 import { fleetExposure } from "./exposure";
+import { getLaunchData } from "./launches";
 
 export async function spaceWeatherSnapshot() {
-  const [results, fleet] = await Promise.all([getNoaaFeeds(), getSatellites()]);
+  const [results, fleet, launches] = await Promise.all([getNoaaFeeds(), getSatellites(), getLaunchData()]);
   const feed = (id:string) => results.find(f => f.source.id === id)!;
   // Stale values are visible in source health, but never reported as current.
   const usable = (id:string) => feed(id).source.status === "available" ? feed(id).data : null;
@@ -92,8 +93,8 @@ export async function spaceWeatherSnapshot() {
     tec:tec ? {...tec, grid:tec.grid} : null,
     exposure:fleetExposure(fleet.satellites, periods),
     aurora:{time:timestamp(aurora["Forecast Time"]),coordinates},
-    sources:[...results.map(r=>r.source), ...fleet.sources],
+    sources:[...results.map(r=>r.source), ...fleet.sources, ...launches.sources],
     scalesUrl:"https://www.swpc.noaa.gov/noaa-scales-explanation",
-    disclaimer:"UNCLASSIFIED · Hackathon decision support, not an operational warning system. NOAA scales describe general effects; local mission impacts and operator actions are qualitative screening guidance requiring human verification. Days 1–3: 3-hour Kp forecast; days 4–10: lower-confidence daily maximum outlook, no R/S forecast levels. OVATION is the latest short-term snapshot; future latitude expansion and risk markers are illustrative. Satellite positions are SGP4 propagations of public CelesTrak elements (a representative sample, not a full catalog); per-satellite drag uses a global-mean thermosphere screening model with an assumed ballistic coefficient. Dst is Kyoto quicklook (provisional); GloTEC delay is an uncorrected vertical GPS L1 estimate at the peak cell, not a local positioning error. Flare class is the latest GOES 0.1–0.8 nm flux class, not a detected flare peak. Alert feed shows recent messages (24h) and unexpired timed warnings; verify cancellations with NOAA.",
+    disclaimer:"UNCLASSIFIED · Hackathon decision support, not an operational warning system. NOAA scales describe general effects; local mission impacts and operator actions are qualitative screening guidance requiring human verification. Days 1–3: 3-hour Kp forecast; days 4–10: lower-confidence daily maximum outlook, no R/S forecast levels. OVATION is the latest short-term snapshot; future latitude expansion and risk markers are illustrative. Satellite positions are SGP4 propagations of public CelesTrak elements (a representative sample, not a full catalog); per-satellite drag uses orbit-averaged NRLMSIS 2.1 density with an assumed ballistic coefficient (screening, not orbit determination). Dst is Kyoto quicklook (provisional); GloTEC delay is an uncorrected vertical GPS L1 estimate at the peak cell, not a local positioning error. Flare class is the latest GOES 0.1–0.8 nm flux class, not a detected flare peak. Alert feed shows recent messages (24h) and unexpired timed warnings; verify cancellations with NOAA.",
   };
 }

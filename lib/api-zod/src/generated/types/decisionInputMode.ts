@@ -13,4 +13,5 @@ export const DecisionInputMode = {
   live: 'live',
   replay: 'replay',
   whatif: 'whatif',
+  launch: 'launch',
 } as const;

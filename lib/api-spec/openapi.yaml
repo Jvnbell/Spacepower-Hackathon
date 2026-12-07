@@ -110,6 +110,45 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Decision"
+  /launches:
+    get:
+      operationId: getLaunchBoard
+      summary: Upcoming launches and recently launched objects screened against the space-weather forecast
+      responses:
+        "200":
+          description: Launch board
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LaunchBoard"
+  /launches/coa:
+    get:
+      operationId: getLaunchCoa
+      summary: Ranked courses of action for one upcoming launch
+      parameters:
+        - {name: id, in: query, required: true, schema: {type: string}}
+        - {name: altKm, in: query, required: false, schema: {type: number}}
+        - {name: ballistic, in: query, required: false, schema: {type: number}}
+        - {name: exposureH, in: query, required: false, schema: {type: number}}
+      responses:
+        "200":
+          description: COA assessment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LaunchCoa"
+        "400":
+          description: Invalid parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Launch not in the current schedule
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /healthz:
     get:
       operationId: healthCheck
@@ -294,8 +333,11 @@ components:
         g: {type: ["number", "null"]}
     Replay:
       type: object
-      required: [id, name, summary, start, days, marker, finding, flag, periods, satellites, exposure, source, limitations]
+      required: [id, name, summary, start, days, marker, finding, flag, periods, satellites, exposure, source, limitations, coa]
       properties:
+        coa:
+          description: Hindsight courses of action for a historical deployment (null when the event has none)
+          oneOf: [{$ref: "#/components/schemas/CoaResult"}, {type: "null"}]
         id: {type: string}
         name: {type: string}
         summary: {type: string}
@@ -324,6 +366,167 @@ components:
             fetchedAt: {type: ["string", "null"]}
             stale: {type: boolean}
         limitations: {type: string}
+    Launch:
+      type: object
+      required: [id, name, net, windowStart, windowEnd, status, netPrecision, dateFirm, provider, rocket, mission, missionType, orbit, pad, location, launchDesignator, insertionAltKm, dragRelevant, insertionNote, ballistic]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        net: {type: string}
+        windowStart: {type: ["string", "null"]}
+        windowEnd: {type: ["string", "null"]}
+        status: {type: ["string", "null"]}
+        netPrecision: {type: ["string", "null"]}
+        dateFirm: {type: boolean}
+        provider: {type: ["string", "null"]}
+        rocket: {type: ["string", "null"]}
+        mission: {type: ["string", "null"]}
+        missionType: {type: ["string", "null"]}
+        orbit: {type: string}
+        pad: {type: ["string", "null"]}
+        location: {type: ["string", "null"]}
+        launchDesignator: {type: ["string", "null"]}
+        insertionAltKm: {type: ["number", "null"]}
+        dragRelevant: {type: boolean}
+        insertionNote: {type: string}
+        ballistic: {type: number}
+    LaunchRow:
+      allOf:
+        - $ref: "#/components/schemas/Launch"
+        - type: object
+          required: [assessment, severity, level, kpMax, confidence]
+          properties:
+            assessment: {type: string, enum: [assessed, beyond_horizon, insufficient_data, not_applicable]}
+            severity: {type: string, enum: [green, yellow, orange, red, unknown]}
+            level: {type: string}
+            kpMax: {type: ["number", "null"]}
+            confidence: {type: ["string", "null"]}
+    CoaEval:
+      type: object
+      required: [altKm, ballistic, exposureH, kpMax, kpMaxTime, g, apEff, f107, f81, confidence, severity, level, densityRatio, decayKmPerDay, decayQuietKmPerDay, alongTrackKm24h, altitudeLossKm, lifetimeDays, lifetimeQuietDays]
+      properties:
+        altKm: {type: number}
+        ballistic: {type: number}
+        exposureH: {type: number}
+        kpMax: {type: number}
+        kpMaxTime: {type: string}
+        g: {type: ["integer", "null"]}
+        apEff: {type: number}
+        f107: {type: number}
+        f81: {type: number}
+        confidence: {type: string}
+        severity: {type: string, enum: [green, yellow, orange, red, unknown]}
+        level: {type: string}
+        densityRatio: {type: number}
+        decayKmPerDay: {type: number}
+        decayQuietKmPerDay: {type: number}
+        alongTrackKm24h: {type: number}
+        altitudeLossKm: {type: number}
+        lifetimeDays: {type: ["number", "null"]}
+        lifetimeQuietDays: {type: ["number", "null"]}
+    Coa:
+      type: object
+      required: [id, kind, title, summary, actions, tradeoffs, feasible, delayH, altDeltaKm, severity, level, costRank, recommended, eval]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [proceed, slip, raise, mitigate]}
+        title: {type: string}
+        summary: {type: string}
+        actions: {type: array, items: {type: string}}
+        tradeoffs: {type: array, items: {type: string}}
+        feasible: {type: boolean}
+        delayH: {type: number}
+        altDeltaKm: {type: number}
+        severity: {type: string, enum: [green, yellow, orange, red, unknown]}
+        level: {type: string}
+        costRank: {type: integer}
+        recommended: {type: boolean}
+        eval:
+          oneOf: [{$ref: "#/components/schemas/CoaEval"}, {type: "null"}]
+    CoaResult:
+      type: object
+      required: [name, start, altKm, ballistic, exposureH, status, message, forecastStart, forecastEnd, plan, coas, recommendedId, assumptions, launchFactors]
+      properties:
+        name: {type: string}
+        start: {type: string}
+        altKm: {type: number}
+        ballistic: {type: number}
+        exposureH: {type: number}
+        status: {type: string, enum: [assessed, beyond_horizon, insufficient_data, not_applicable]}
+        message: {type: ["string", "null"]}
+        forecastStart: {type: ["string", "null"]}
+        forecastEnd: {type: ["string", "null"]}
+        plan:
+          oneOf: [{$ref: "#/components/schemas/CoaEval"}, {type: "null"}]
+        coas:
+          type: array
+          items: {$ref: "#/components/schemas/Coa"}
+        recommendedId: {type: ["string", "null"]}
+        assumptions: {type: array, items: {type: string}}
+        launchFactors: {type: array, items: {type: string}}
+    LaunchCoa:
+      allOf:
+        - $ref: "#/components/schemas/CoaResult"
+        - type: object
+          required: [launch]
+          properties:
+            launch: {$ref: "#/components/schemas/Launch"}
+    RecentRisk:
+      type: object
+      required: [designator, launchName, launchNet, provider, orbit, objects, leoObjects, lowest, severity, level, action, reentering, forecast]
+      properties:
+        designator: {type: string}
+        launchName: {type: string}
+        launchNet: {type: ["string", "null"]}
+        provider: {type: ["string", "null"]}
+        orbit: {type: ["string", "null"]}
+        objects: {type: integer}
+        leoObjects: {type: integer}
+        lowest:
+          type: object
+          required: [name, noradId, perigeeKm, apogeeKm, inclination, observedDecayKmDay, epoch]
+          properties:
+            name: {type: string}
+            noradId: {type: string}
+            perigeeKm: {type: number}
+            apogeeKm: {type: number}
+            inclination: {type: number}
+            observedDecayKmDay: {type: ["number", "null"]}
+            epoch: {type: string}
+        severity: {type: string, enum: [green, yellow, orange, red, unknown]}
+        level: {type: string}
+        action: {type: string}
+        reentering: {type: boolean}
+        forecast:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [kpMax, apEff, densityChange, predictedDecayKmDay, alongTrackKm24h, method, confidence]
+              properties:
+                kpMax: {type: number}
+                apEff: {type: number}
+                densityChange: {type: number}
+                predictedDecayKmDay: {type: number}
+                alongTrackKm24h: {type: number}
+                method: {type: string}
+                confidence: {type: string}
+    LaunchBoard:
+      type: object
+      required: [generatedAt, forecastStart, forecastEnd, launches, recent, sources, notes]
+      properties:
+        generatedAt: {type: string}
+        forecastStart: {type: ["string", "null"]}
+        forecastEnd: {type: ["string", "null"]}
+        launches:
+          type: array
+          items: {$ref: "#/components/schemas/LaunchRow"}
+        recent:
+          type: array
+          items: {$ref: "#/components/schemas/RecentRisk"}
+        sources:
+          type: array
+          items: {$ref: "#/components/schemas/Source"}
+        notes: {type: array, items: {type: string}}
     WhatIfInput:
       type: object
       required: [kp, f107, r, s]
@@ -345,7 +548,7 @@ components:
       type: object
       required: [mode, scenario, periodTime, impactId, impactName, severity, recommendation, decision, operator]
       properties:
-        mode: {type: string, enum: [live, replay, whatif]}
+        mode: {type: string, enum: [live, replay, whatif, launch]}
         scenario: {type: string, minLength: 1, maxLength: 200}
         periodTime: {type: string}
         impactId: {type: string}

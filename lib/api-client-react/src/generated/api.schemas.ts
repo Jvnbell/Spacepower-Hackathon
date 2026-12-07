@@ -232,7 +232,114 @@ export type ReplaySource = {
   stale: boolean;
 };
 
+export type CoaResultStatus = typeof CoaResultStatus[keyof typeof CoaResultStatus];
+
+
+export const CoaResultStatus = {
+  assessed: 'assessed',
+  beyond_horizon: 'beyond_horizon',
+  insufficient_data: 'insufficient_data',
+  not_applicable: 'not_applicable',
+} as const;
+
+export type CoaEvalSeverity = typeof CoaEvalSeverity[keyof typeof CoaEvalSeverity];
+
+
+export const CoaEvalSeverity = {
+  green: 'green',
+  yellow: 'yellow',
+  orange: 'orange',
+  red: 'red',
+  unknown: 'unknown',
+} as const;
+
+export interface CoaEval {
+  altKm: number;
+  ballistic: number;
+  exposureH: number;
+  kpMax: number;
+  kpMaxTime: string;
+  /** @nullable */
+  g: number | null;
+  apEff: number;
+  f107: number;
+  f81: number;
+  confidence: string;
+  severity: CoaEvalSeverity;
+  level: string;
+  densityRatio: number;
+  decayKmPerDay: number;
+  decayQuietKmPerDay: number;
+  alongTrackKm24h: number;
+  altitudeLossKm: number;
+  /** @nullable */
+  lifetimeDays: number | null;
+  /** @nullable */
+  lifetimeQuietDays: number | null;
+}
+
+export type CoaKind = typeof CoaKind[keyof typeof CoaKind];
+
+
+export const CoaKind = {
+  proceed: 'proceed',
+  slip: 'slip',
+  raise: 'raise',
+  mitigate: 'mitigate',
+} as const;
+
+export type CoaSeverity = typeof CoaSeverity[keyof typeof CoaSeverity];
+
+
+export const CoaSeverity = {
+  green: 'green',
+  yellow: 'yellow',
+  orange: 'orange',
+  red: 'red',
+  unknown: 'unknown',
+} as const;
+
+export interface Coa {
+  id: string;
+  kind: CoaKind;
+  title: string;
+  summary: string;
+  actions: string[];
+  tradeoffs: string[];
+  feasible: boolean;
+  delayH: number;
+  altDeltaKm: number;
+  severity: CoaSeverity;
+  level: string;
+  costRank: number;
+  recommended: boolean;
+  eval: CoaEval | null;
+}
+
+export interface CoaResult {
+  name: string;
+  start: string;
+  altKm: number;
+  ballistic: number;
+  exposureH: number;
+  status: CoaResultStatus;
+  /** @nullable */
+  message: string | null;
+  /** @nullable */
+  forecastStart: string | null;
+  /** @nullable */
+  forecastEnd: string | null;
+  plan: CoaEval | null;
+  coas: Coa[];
+  /** @nullable */
+  recommendedId: string | null;
+  assumptions: string[];
+  launchFactors: string[];
+}
+
 export interface Replay {
+  /** Hindsight courses of action for a historical deployment (null when the event has none) */
+  coa: CoaResult | null;
   id: string;
   name: string;
   summary: string;
@@ -247,6 +354,139 @@ export interface Replay {
   exposure: Exposure[];
   source: ReplaySource;
   limitations: string;
+}
+
+export interface Launch {
+  id: string;
+  name: string;
+  net: string;
+  /** @nullable */
+  windowStart: string | null;
+  /** @nullable */
+  windowEnd: string | null;
+  /** @nullable */
+  status: string | null;
+  /** @nullable */
+  netPrecision: string | null;
+  dateFirm: boolean;
+  /** @nullable */
+  provider: string | null;
+  /** @nullable */
+  rocket: string | null;
+  /** @nullable */
+  mission: string | null;
+  /** @nullable */
+  missionType: string | null;
+  orbit: string;
+  /** @nullable */
+  pad: string | null;
+  /** @nullable */
+  location: string | null;
+  /** @nullable */
+  launchDesignator: string | null;
+  /** @nullable */
+  insertionAltKm: number | null;
+  dragRelevant: boolean;
+  insertionNote: string;
+  ballistic: number;
+}
+
+export type LaunchRowAssessment = typeof LaunchRowAssessment[keyof typeof LaunchRowAssessment];
+
+
+export const LaunchRowAssessment = {
+  assessed: 'assessed',
+  beyond_horizon: 'beyond_horizon',
+  insufficient_data: 'insufficient_data',
+  not_applicable: 'not_applicable',
+} as const;
+
+export type LaunchRowSeverity = typeof LaunchRowSeverity[keyof typeof LaunchRowSeverity];
+
+
+export const LaunchRowSeverity = {
+  green: 'green',
+  yellow: 'yellow',
+  orange: 'orange',
+  red: 'red',
+  unknown: 'unknown',
+} as const;
+
+export type LaunchRow = Launch & ({
+  assessment: LaunchRowAssessment;
+  severity: LaunchRowSeverity;
+  level: string;
+  /** @nullable */
+  kpMax: number | null;
+  /** @nullable */
+  confidence: string | null;
+});
+
+export type LaunchCoa = CoaResult & {
+  launch: Launch;
+};
+
+export type RecentRiskLowest = {
+  name: string;
+  noradId: string;
+  perigeeKm: number;
+  apogeeKm: number;
+  inclination: number;
+  /** @nullable */
+  observedDecayKmDay: number | null;
+  epoch: string;
+};
+
+export type RecentRiskSeverity = typeof RecentRiskSeverity[keyof typeof RecentRiskSeverity];
+
+
+export const RecentRiskSeverity = {
+  green: 'green',
+  yellow: 'yellow',
+  orange: 'orange',
+  red: 'red',
+  unknown: 'unknown',
+} as const;
+
+export type RecentRiskForecast = {
+  kpMax: number;
+  apEff: number;
+  densityChange: number;
+  predictedDecayKmDay: number;
+  alongTrackKm24h: number;
+  method: string;
+  confidence: string;
+} | null;
+
+export interface RecentRisk {
+  designator: string;
+  launchName: string;
+  /** @nullable */
+  launchNet: string | null;
+  /** @nullable */
+  provider: string | null;
+  /** @nullable */
+  orbit: string | null;
+  objects: number;
+  leoObjects: number;
+  lowest: RecentRiskLowest;
+  severity: RecentRiskSeverity;
+  level: string;
+  action: string;
+  reentering: boolean;
+  forecast: RecentRiskForecast;
+}
+
+export interface LaunchBoard {
+  generatedAt: string;
+  /** @nullable */
+  forecastStart: string | null;
+  /** @nullable */
+  forecastEnd: string | null;
+  launches: LaunchRow[];
+  recent: RecentRisk[];
+  sources: Source[];
+  notes: string[];
 }
 
 export interface WhatIfInput {
@@ -289,6 +529,7 @@ export const DecisionInputMode = {
   live: 'live',
   replay: 'replay',
   whatif: 'whatif',
+  launch: 'launch',
 } as const;
 
 export type DecisionInputSeverity = typeof DecisionInputSeverity[keyof typeof DecisionInputSeverity];
@@ -387,5 +628,12 @@ export type GetReplayParams = {
 event?: string;
 start?: string;
 days?: number;
+};
+
+export type GetLaunchCoaParams = {
+id: string;
+altKm?: number;
+ballistic?: number;
+exposureH?: number;
 };
 

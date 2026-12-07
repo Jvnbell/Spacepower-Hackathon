@@ -3,6 +3,7 @@ import { gFromKp, missionImpacts, dragProfile } from "./mission-impacts";
 import { fleetExposure } from "./exposure";
 import { getSatellites, syntheticSatellite, type Satellite } from "./satellites";
 import { assessDrag, dragLevel } from "./thermosphere";
+import { buildCoas, DEFAULT_EXPOSURE_H, type SeriesRow } from "./coa";
 
 export const HISTORY_URL = "https://celestrak.org/SpaceData/SW-All.csv";
 export const MAX_REPLAY_DAYS = 14;
@@ -124,12 +125,34 @@ export async function buildReplay(opts: { eventId?: string; start?: string; days
       const lead = event.marker ? (Date.parse(event.marker.time) - Date.parse(p.time)) / 3600000 : null;
       flag = { time: p.time, leadHours: lead !== null ? +lead.toFixed(1) : null, g: p.g };
       const d = assessDrag(event.deployment.altitudeKm, { kp: p.kp!, f107: p.radioFlux!, f81: p.f81! }, 0.02);
-      finding = `${event.deployment.altitudeKm} km deployment orbit flagged ${dragLevel(d, event.deployment.altitudeKm) >= 3 ? "SEVERE" : "DEGRADED"} drag at ${p.time.slice(11, 16)}Z on ${p.time.slice(0, 10)}` +
+      finding = `${event.deployment.altitudeKm} km deployment orbit flagged ${dragLevel(d) >= 3 ? "SEVERE" : "DEGRADED"} drag at ${p.time.slice(11, 16)}Z on ${p.time.slice(0, 10)}` +
         (lead !== null ? `, ${lead >= 0 ? `${lead.toFixed(1)} h before launch` : `${(-lead).toFixed(1)} h after launch`}` : "") +
         ` (density ×${d.densityRatio.toFixed(2)} vs quiet). NOAA's scale level at that time was only G${p.g ?? "?"}: the impact on that orbit was larger than the headline scale suggests. ` + finding;
     }
   }
+  // Hindsight COAs for a historical deployment: archived observations stand in for a perfect forecast.
+  // The series runs a week past the event so slip options can be scored.
+  let coa = null;
+  if (event?.deployment && event.marker) {
+    const series: SeriesRow[] = [];
+    for (let d = 0; d < days + 7; d++) {
+      const row = history.rows.get(addDays(start, d));
+      if (!row || !row.observed) break;
+      row.kp.forEach((kp, h) => {
+        const time = new Date(Date.parse(`${row.date}T00:00:00Z`) + h * 3 * 3600000).toISOString();
+        series.push({ time, endTime: new Date(Date.parse(time) + 3 * 3600000).toISOString(), kind: "replay",
+          confidence: "Archived observation", kp, ap: row.ap[h]!, f107: row.f107, f81: row.f81 ?? row.f107 });
+      });
+    }
+    coa = buildCoas({
+      name: event.deployment.name, start: event.marker.time, altKm: event.deployment.altitudeKm, ballistic: 0.02,
+      exposureH: DEFAULT_EXPOSURE_H, series,
+      extraAssumptions: ["Hindsight replay: archived observed Kp/ap is used as a perfect forecast. A real decision would have used the NOAA forecast issued at the time.",
+        `Reported ~${event.deployment.altitudeKm} km deployment orbit (synthetic circular, ${event.deployment.inclination}°).`],
+    });
+  }
   return {
+    coa,
     id: event?.id ?? `custom-${start}-${days}`,
     name: event?.name ?? `Custom replay · ${start} (+${days} d)`,
     summary: event?.summary ?? "Archived three-hourly Kp/ap and daily F10.7 replayed through the same mission rules and drag model used for live assessment.",

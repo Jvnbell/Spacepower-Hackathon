@@ -9,7 +9,7 @@ export function dragProfile(kp: number | null, f107: number | null, f81: number 
     const d: DragAssessment = assessDrag(h, { kp, f107, f81: f81 ?? f107 });
     return {
       altitudeKm: h, densityRatio: +d.densityRatio.toFixed(3), alongTrackKm24h: +d.alongTrackKm24h.toFixed(2),
-      decayKmPerDay: +d.decayKmPerDay.toFixed(3), level: dragLevel(d, h),
+      decayKmPerDay: +d.decayKmPerDay.toFixed(3), level: dragLevel(d),
     };
   });
 }
@@ -31,9 +31,9 @@ export function missionImpacts(p: {
   const drag = dragProfile(p.kp, p.radioFlux ?? null, p.f81 ?? null);
   const ref400 = drag.find(d => d.altitudeKm === 400);
   const dragText = drag.length
-    ? `Thermosphere model (Jacchia exospheric temperature, F10.7=${p.radioFlux}, 81-day mean=${p.f81 ?? p.radioFlux}): density vs quiet (Kp 2) ` +
+    ? `NRLMSIS 2.1 thermosphere (orbit-mean density, F10.7=${p.radioFlux}, 81-day mean=${p.f81 ?? p.radioFlux}): density vs quiet (Kp 2) ` +
       drag.map(d => `${d.altitudeKm} km ×${d.densityRatio.toFixed(2)} (≈${d.alongTrackKm24h.toFixed(1)} km along-track error after 24 h if unmodeled)`).join("; ") +
-      ". Global-mean screening model with a 0.01 m²/kg ballistic coefficient; not NRLMSIS or a precision orbit-determination density. "
+      ". Orbit-averaged NRLMSIS 2.1 density (local time, ±60° latitude, season) with a 0.01 m²/kg ballistic coefficient; a screening estimate, not a precision orbit-determination density. "
     : "Solar flux unavailable, so no density estimate was computed; screening uses the NOAA G scale only. ";
   const electronAlert = p.electronFlux !== null && p.electronFlux !== undefined && p.electronFlux >= 1000;
   const kindText = p.kind === "outlook" ? "Lower-confidence daily outlook; Kp is the daily maximum, not a 3-hour value."
@@ -66,7 +66,7 @@ export function missionImpacts(p: {
     make("drag","LEO drag / tracking custody",g === null ? null : Math.max(g === 0 ? 0 : g <= 2 ? 1 : g === 3 ? 2 : 3, ref400?.level ?? 0),
       "Atmospheric heating may increase LEO drag and reduce orbit prediction accuracy, complicating custody.",
       "Refresh orbit solutions from tracking observations, increase custody checks, and review maneuver timing.",
-      geomag + "NOAA G1: minor satellite operational effects; G2: possible drag and orbit-prediction changes; G3: increased low-orbit drag; G4/G5: tracking and orientation problems. G1 custody caution is a conservative screening inference. " + dragText + "Severity is the higher of the G-scale screen and the modeled 400 km density increase."),
+      geomag + "NOAA G1: minor satellite operational effects; G2: possible drag and orbit-prediction changes; G3: increased low-orbit drag; G4/G5: tracking and orientation problems. G1 custody caution is a conservative screening inference. " + dragText + "Severity is the higher of the G-scale screen and the modeled 400 km drag (24 h unmodeled along-track error, capped by the density increase)."),
     make("charging","Spacecraft charging / single-event upsets",g === null && sRisk === null && !electronAlert ? null : Math.max(g !== null && g >= 2 ? g - 1 : 0,sRisk ?? 0,electronAlert ? 1 : 0) || (sRisk === null ? null : 0),
       "Charging or energetic particles may increase spacecraft anomalies, memory errors and component risk.",
       "Review anomaly telemetry, radiation procedures and fault protection; defer nonessential sensitive operations when warranted.",

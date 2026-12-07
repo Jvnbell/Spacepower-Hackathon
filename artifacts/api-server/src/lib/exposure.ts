@@ -26,7 +26,7 @@ export function fleetExposure(satellites: Satellite[], periods: PeriodLike[]): E
         if (p.kp === null || p.radioFlux === null) return { sev: "unknown" as Severity, ratio: null, err: null };
         const ballistic = sat.synthetic ? 0.02 : 0.01;
         const d = assessDrag(sat.perigeeKm, { kp: p.kp, f107: p.radioFlux, f81: p.f81 ?? p.radioFlux }, ballistic);
-        return { sev: severity(dragLevel(d, sat.perigeeKm)), ratio: +d.densityRatio.toFixed(3), err: +d.alongTrackKm24h.toFixed(2) };
+        return { sev: severity(dragLevel(d)), ratio: +d.densityRatio.toFixed(3), err: +d.alongTrackKm24h.toFixed(2) };
       });
       return {
         satId: sat.id, driver: `Modeled drag at ${sat.perigeeKm} km perigee`,

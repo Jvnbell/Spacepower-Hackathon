@@ -6,7 +6,7 @@ import type { Mode } from "@/lib/brief";
 import { ago, fmtUtc, SEV_HEX, SEV_LABEL, type Sev } from "@/lib/sw";
 
 export interface DecisionCtx {
-  mode: Mode;
+  mode: Mode | "launch";
   scenario: string;
   periodTime: string;
   operator: string;
