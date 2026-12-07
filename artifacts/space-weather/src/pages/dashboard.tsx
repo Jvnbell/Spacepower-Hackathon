@@ -69,16 +69,31 @@ export default function Dashboard() {
   const [whatIf, setWhatIf] = useState<WhatIf | null>(null);
 
   // Launch planning (live forecast only)
-  const boardQ = useGetLaunchBoard({ query: { queryKey: getGetLaunchBoardQueryKey(), refetchInterval: 300000, refetchOnWindowFocus: false } });
+  const boardQ = useGetLaunchBoard({ query: { queryKey: getGetLaunchBoardQueryKey(), refetchInterval: 180000, refetchOnWindowFocus: false } });
   const board = boardQ.data;
   const [launchSel, setLaunchSel] = useState<string | null>(null);
   const [coaOverride, setCoaOverride] = useState<CoaInputs | null>(null);
   const launchId = launchSel ?? board?.launches.find((l) => l.assessment === "assessed" && l.dragRelevant)?.id ?? board?.launches[0]?.id ?? null;
   const coaParams: GetLaunchCoaParams | undefined = launchId ? { id: launchId, ...(coaOverride ?? {}) } : undefined;
   const coaQ = useGetLaunchCoa(coaParams ?? { id: "" }, {
-    query: { enabled: mode === "live" && !!launchId, queryKey: getGetLaunchCoaQueryKey(coaParams), staleTime: 120000, retry: false, placeholderData: (prev) => (prev && prev.launch.id === launchId ? prev : undefined) },
+    query: { enabled: mode === "live" && !!launchId, queryKey: getGetLaunchCoaQueryKey(coaParams), refetchInterval: 180000, refetchOnWindowFocus: false, retry: false, placeholderData: (prev) => (prev && prev.launch.id === launchId ? prev : undefined) },
   });
   const coa = coaQ.data && coaQ.data.launch.id === launchId ? coaQ.data : undefined;
+  // Re-assess the selected launch whenever a new forecast snapshot arrives, so live COAs never lag the forecast.
+  const snapshotAt = q.data?.generatedAt;
+  const refetchCoa = coaQ.refetch;
+  const refetchBoard = boardQ.refetch;
+  const coaEnabled = mode === "live" && !!launchId;
+  useEffect(() => {
+    if (!snapshotAt) return;
+    void refetchBoard();
+    if (coaEnabled) void refetchCoa();
+  }, [snapshotAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refreshAll = () => {
+    void q.refetch();
+    void boardQ.refetch();
+    if (coaEnabled) void refetchCoa();
+  };
 
   const [operator, setOperatorState] = useState(() => {
     try {
@@ -227,7 +242,7 @@ export default function Dashboard() {
   if (q.isLoading) {
     return (
       <div className="min-h-[100dvh]">
-        <ConditionsHeader current={null} generatedAt={null} fetching onRefresh={() => q.refetch()} />
+        <ConditionsHeader current={null} generatedAt={null} fetching onRefresh={refreshAll} />
         <LoadingState />
       </div>
     );
@@ -236,12 +251,12 @@ export default function Dashboard() {
   if (q.isError || !data) {
     return (
       <div className="min-h-[100dvh]">
-        <ConditionsHeader current={null} generatedAt={null} fetching={q.isFetching} onRefresh={() => q.refetch()} />
+        <ConditionsHeader current={null} generatedAt={null} fetching={q.isFetching} onRefresh={refreshAll} />
         <div className="max-w-lg mx-auto mt-24 panel p-6 text-center" data-testid="state-error">
           <AlertTriangle className="h-8 w-8 text-destructive mx-auto" />
           <h2 className="font-display text-lg font-bold uppercase mt-3">Feed link lost</h2>
           <p className="text-sm text-muted-foreground mt-2">The space weather service did not respond. No values are shown rather than guessing. Retry, or consult NOAA SWPC directly.</p>
-          <button onClick={() => q.refetch()} className="mt-4 inline-flex items-center gap-2 h-9 px-4 rounded-md bg-primary text-primary-foreground font-display text-xs font-bold uppercase" data-testid="button-retry">
+          <button onClick={refreshAll} className="mt-4 inline-flex items-center gap-2 h-9 px-4 rounded-md bg-primary text-primary-foreground font-display text-xs font-bold uppercase" data-testid="button-retry">
             <RefreshCw className={`h-3.5 w-3.5 ${q.isFetching ? "animate-spin" : ""}`} /> Retry
           </button>
         </div>
@@ -263,7 +278,7 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-[100dvh]">
-      <ConditionsHeader current={data.current} generatedAt={data.generatedAt} fetching={q.isFetching} onRefresh={() => q.refetch()} tec={data.tec} />
+      <ConditionsHeader current={data.current} generatedAt={data.generatedAt} fetching={q.isFetching} onRefresh={refreshAll} tec={data.tec} />
       <main className="p-3 sm:p-4 lg:p-6 space-y-4 max-w-[1800px] mx-auto">
         <ModeBar
           mode={mode}

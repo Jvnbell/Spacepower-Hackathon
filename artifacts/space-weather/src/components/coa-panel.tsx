@@ -119,7 +119,9 @@ export function CoaPanel({
   hindsight?: boolean;
 }) {
   const [draft, setDraft] = useState<CoaInputs | null>(inputs ?? null);
-  useEffect(() => setDraft(inputs ?? null), [inputs]);
+  // Sync the draft only when the assessed inputs or the launch change, so unsubmitted edits survive unrelated re-renders.
+  const inputsKey = inputs ? `${scenarioKey}|${inputs.altKm}|${inputs.ballistic}|${inputs.exposureH}` : `${scenarioKey}|none`;
+  useEffect(() => setDraft(inputs ?? null), [inputsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const valid = draft && draft.altKm >= 150 && draft.altKm <= 1000 && draft.ballistic > 0 && draft.ballistic <= 0.2 && draft.exposureH >= 3 && draft.exposureH <= 240;
 
   return (
