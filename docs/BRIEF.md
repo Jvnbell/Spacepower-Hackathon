@@ -17,7 +17,8 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 - Produces six mission lines (PNT, HF, SATCOM/GEO health, sensors, orbit prediction/custody, human spaceflight), each with a severity, impact, recommended action, reasoning, inputs and sources.
 - Computes thermospheric density for each low-orbit asset with NRLMSIS 2.1 and turns it into extra altitude loss and along-track prediction error.
 - Re-assesses risk at the forecast peak and shows lead time.
-- Replays historical storms and runs what-if scenarios.
+- Adds provisional Kyoto Dst and NOAA GloTEC measurements to live context, including an estimated uncorrected GPS L1 vertical range delay. Neither dataset changes the severity rules.
+- Replays curated storms or 1–14 days of CelesTrak historical Kp/ap/F10.7 where the archive has coverage, and runs what-if scenarios.
 - Compares launch courses of action for low-altitude deployments: proceed, slip, raise insertion altitude, or proceed with drag mitigation. It combines Launch Library 2 schedules with NOAA forecasts and screens recently launched objects using CelesTrak orbital elements.
 - Writes an operator brief using the rules engine by default. An optional OpenAI-compatible endpoint can turn assessment facts into a narrative without changing the assessment.
 - Records operator approvals and rejections in an append-only JSONL audit log rather than executing the recommendations.
@@ -34,7 +35,7 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 
 | Area | Status |
 |---|---|
-| Data | Public NOAA, GFZ, Launch Library 2, CelesTrak, and bundled TLE data; no classified or proprietary feed inputs |
+| Data | Public NOAA SWPC (including Kyoto quicklook Dst and GloTEC), GFZ, Launch Library 2, CelesTrak, and bundled TLEs; see [data sources](../README.md#data-all-public-unclassified) |
 | Disconnected operation | A prebuilt app runs on local snapshots with `OFFLINE=1`; leave the optional LLM unconfigured or use a reachable local endpoint |
 | AI posture | Deterministic rules engine by default; optional OpenAI-compatible endpoint receives assessment inputs and results, not audit entries |
 | Human oversight | Operators can approve or reject recommendations; the append-only log records operator and context and persists in the Compose `audit` volume |
@@ -44,4 +45,4 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 
 ## Limitations
 
-See [Launch COAs](../README.md#launch-coas), [Architecture and data flow](../README.md#architecture-and-data-flow), and [Limitations](../README.md#limitations) in the README. Severity thresholds are prototype values and need validation with operators and space weather staff. Launch recommendations depend on modeled insertion orbits, exposure times, and forecast coverage; they do not replace mission-specific trajectory and launch decisions.
+See [Historical replay](../README.md#historical-replay), [Launch COAs](../README.md#launch-coas), [Architecture and data flow](../README.md#architecture-and-data-flow), and [Limitations](../README.md#limitations) in the README. The replay archive covers geomagnetic inputs, not the live Dst or GloTEC products. Severity thresholds are prototype values and need validation with operators and space weather staff. Launch recommendations depend on modeled insertion orbits, exposure times, and forecast coverage; they do not replace mission-specific trajectory and launch decisions.

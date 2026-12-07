@@ -10,7 +10,7 @@ Use case: **Space Weather Mission Impact**. *Space weather events can degrade sa
 | Forecasts | NOAA 3-day Kp forecast and R/S/G outlook; risk re-assessed at the forecast peak |
 | Translate | Rules engine (NOAA Space Weather Scales) plus NRLMSIS 2.1 thermosphere physics for low-orbit assets |
 | Mitigate / adjust | Recommended action and reasoning per mission line, approve/reject with an audit log |
-| Anticipate | Launch COAs, historical replay (Feb 2022 Starlink loss, May 2024 Gannon storm), and a what-if mode |
+| Anticipate | Launch COAs, historical replay (curated storms or custom archive windows), and a what-if mode |
 
 ## Run
 
@@ -54,21 +54,22 @@ The backend accepts these environment variables. The stock Compose file passes `
 | Variable | Default | Purpose |
 |---|---|---|
 | `OFFLINE` | `0` | Set to `1` to use disk snapshots without fetching public feeds |
-| `SWPC_BASE_URL` | `https://services.swpc.noaa.gov` | NOAA observations, forecasts, outlook, and alerts |
+| `SWPC_BASE_URL` | `https://services.swpc.noaa.gov` | NOAA observations, forecasts, outlook, alerts, Kyoto Dst, and GloTEC |
 | `LL2_BASE_URL` | `https://ll.thespacedevs.com/2.3.0` | Launch Library 2 upcoming and recent schedules |
-| `CELESTRAK_BASE_URL` | `https://celestrak.org` | Recently launched object elements |
+| `CELESTRAK_BASE_URL` | `https://celestrak.org` | Recently launched object elements and the `SpaceData/SW-All.csv` history archive |
 
 ## Architecture and data flow
 
 ```mermaid
 flowchart LR
-    NOAA["NOAA SWPC observations, forecasts, and alerts"] --> Feeds["NOAA feed loader and disk snapshots"]
+    NOAA["NOAA SWPC observations, forecasts, alerts, Kyoto Dst, and GloTEC"] --> Feeds["NOAA feed loader and disk snapshots"]
     LaunchData["Launch Library 2 and CelesTrak"] --> LaunchFeeds["Launch feed loader and disk snapshots"]
     Feeds --> Rules["Mission impact rules and NRLMSIS drag model"]
     Feeds --> Planner["Launch COA planner and recent-object screening"]
     LaunchFeeds --> Planner
     Replay["GFZ replay fixtures"] --> Rules
     Replay --> Planner
+    History["CelesTrak SW-All.csv archive and local snapshot"] -->|Custom and preset replays| Rules
     Catalog["Public TLE catalog"] --> Rules
     UI["React / Cesium dashboard"] -->|What-if inputs| Rules
     UI -->|Launch selection and overrides| Planner
@@ -81,9 +82,15 @@ flowchart LR
     Audit -->|Recent decisions via API| UI
 ```
 
-The same mission rules assess live conditions, historical replay, and what-if inputs. At the live forecast peak, the API substitutes forecast Kp and derived ap while keeping the other weather inputs from the current assessment. The launch planner uses the drag model to compare launch windows and insertion options independently of mission severity. Brief generation summarizes the mission assessment; it does not change the severity rules. Decisions record the operator's response and do not execute recommendations.
+The same mission rules assess live conditions, historical replay, and what-if inputs. At the live forecast peak, the API substitutes forecast Kp and derived ap while keeping the other weather inputs from the current assessment. Dst and GloTEC provide context only: neither changes severity, and neither is forecast or simulated for forecast-peak or what-if assessments. The launch planner uses the drag model to compare launch windows and insertion options independently of mission severity. Brief generation summarizes the mission assessment; it does not change the severity rules. Decisions record the operator's response and do not execute recommendations.
 
 The audit log defaults to `backend/data/audit/decisions.jsonl`; `AUDIT_LOG` can override the path in the backend process. Docker Compose stores the default path in its named `audit` volume, so decisions survive container replacement as long as the volume is retained.
+
+## Historical replay
+
+Choose a curated GFZ event (Starlink 2022 or Gannon 2024) or a CelesTrak preset from the **Historical replay** menu. To build your own replay, choose **Start (UTC)** and **Days** (1–14) under **Replay any past storm**, then select **Load**. The archive starts in 1957; the end date depends on the local archive. Every day in the chosen window must have usable historical data. The app uses three-hourly Kp/ap and daily F10.7 from observed or interpolated rows, not predicted rows.
+
+CelesTrak presets and custom replays mark the peak Kp and show overall mission risk without a deployment asset. The deployment-specific drag flag and launch COA replay require a scenario with a deployment asset, such as Starlink 2022.
 
 ## Launch COAs
 
@@ -111,7 +118,7 @@ Severity levels: NOMINAL, WATCH, ELEVATED, HIGH, SEVERE.
 
 1. **Launch COAs → Starlink Group 4-7.** Compare the HIGH risk of proceeding as planned with the slip and higher-insertion options. Select an upcoming launch to review its forecast coverage and check the recently launched objects table.
 2. **Historical replay → Starlink Group 4-7 (Feb 2022).** Press Play. The 210 km deployment orbit turns HIGH at 09:00Z, 9.2 h before the 18:13Z launch. The NOAA scale level at the flag was only G1; the tool shows what G1 means for a 210 km orbit.
-3. **Live (NOAA).** Review current conditions, forecast peak, lead time, and the risk at the forecast peak. Open **Why?** on a card to see its inputs and sources.
+3. **Live (NOAA).** Review current conditions, forecast peak, lead time, and the risk at the forecast peak. The conditions bar shows Dst in nT and peak TEC in TECU when available. Open **Why?** on the PNT card for the GloTEC peak location and estimated uncorrected GPS L1 vertical range delay.
 4. **What-if.** Drag Kp to 8 and pick an X1 flare: PNT, HF and orbit lines escalate and the brief rewrites itself.
 5. **Approve / Reject** a mission recommendation or a feasible launch option to write the decision to the append-only audit log.
 
@@ -120,16 +127,18 @@ Severity levels: NOMINAL, WATCH, ELEVATED, HIGH, SEVERE.
 | Data | Source |
 |---|---|
 | Live space weather | NOAA SWPC observations, Kp forecast, 27-day outlook, and alerts (`services.swpc.noaa.gov`) |
-| Historical Kp, ap, F10.7 | GFZ Potsdam (`kp.gfz-potsdam.de`) via `backend/scripts/fetch_archive.py` |
+| Curated historical Kp, ap, F10.7 | GFZ Potsdam (`kp.gfz-potsdam.de`) via `backend/scripts/fetch_archive.py` |
 | Asset orbits | Public TLEs via `backend/scripts/fetch_assets.py` |
 | Thermosphere | NRLMSIS 2.1 through `pymsis` |
-| Any past storm (replay) | CelesTrak `SpaceData/SW-All.csv`: daily Kp/ap/F10.7 since 1957, observed rows only |
-| Storm-time index | Kyoto Dst (quicklook, provisional) via NOAA SWPC `/products/kyoto-dst.json` |
-| Ionosphere (GPS context) | NOAA GloTEC total electron content; shown as peak TEC and L1 range delay, does not change severity |
+| Historical presets and custom replay | [CelesTrak SW-All.csv](https://celestrak.org/SpaceData/SW-All.csv): three-hourly Kp/ap and daily F10.7 since 1957 |
+| Storm-time index | Kyoto World Data Center quicklook Dst (provisional), [via NOAA SWPC](https://services.swpc.noaa.gov/products/kyoto-dst.json): latest hourly reading and minimum over the last 24 readings |
+| Ionosphere (GPS context) | [NOAA SWPC GloTEC](https://services.swpc.noaa.gov/products/glotec/geojson_2d_urt.json): peak and median vertical TEC, peak location, and estimated GPS L1 vertical range delay |
 | Upcoming and recent launches | Launch Library 2 (`ll.thespacedevs.com`) |
 | Recently launched objects | CelesTrak GP `GROUP=last-30-days` |
 
-The dashboard requests live assessments every five minutes. The backend caches each NOAA feed in memory for five minutes and saves successful responses to `backend/data/live_cache/`. Launch Library 2 and CelesTrak responses are stored in `backend/data/launch_cache/`; Launch Library 2 is reused for one hour and CelesTrak for three hours (CelesTrak refuses repeat downloads within two hours) before the next online fetch. If a feed request fails or `OFFLINE=1`, loaders use the local snapshot when available. The **Data sources** panel shows provenance; cached launch times and forecast windows may be stale.
+The dashboard requests live assessments every five minutes. The backend caches NOAA feeds in memory for five minutes and saves successful responses to `backend/data/live_cache/`. The repository includes `dst.json` and a `tec.json` summary: when the live GloTEC index is available, the app fetches its latest map and stores only the summary, not the full grid. Launch Library 2 and CelesTrak object responses are stored in `backend/data/launch_cache/` and reused for one and three hours, respectively, before another online fetch.
+
+The bundled CelesTrak history snapshot is at `backend/data/history/SW-All.csv`. When `/api/sources` is requested online, the backend attempts to refresh it if the file is missing or at least 24 hours old. If a fetch fails or `OFFLINE=1`, the app uses local snapshots when available. The **Data sources** panel shows provenance; cached observations, launch times, and forecasts may be stale. Refer to each linked provider for its data-use and attribution terms.
 
 ## API
 
@@ -141,14 +150,18 @@ The dashboard requests live assessments every five minutes. The backend caches e
 | `GET /api/launches/{launch_id}/coa` | Launch COAs and exposure series; optional `alt_km` (150–2,000), `exposure_h` (3–240), and `bc` (>0 to 0.2 m²/kg) |
 | `GET /api/coa/replay/{event_id}` | Hindsight COAs for an event with a deployment asset, e.g. `starlink-2022` |
 | `GET /api/recent-objects` | Matched launch groups with recent-object screening |
-| `GET /api/sources` | NOAA and launch feed status and provenance |
+| `GET /api/history/range` | CelesTrak archive bounds (`start`, `end`, or `null` if unavailable), `max_days` (14), and `source` |
+| `GET /api/sources` | NOAA, launch feed, and CelesTrak history status and provenance |
 | `GET /api/alerts` | Recent NOAA alerts and still-valid warnings displayed in Live |
+
+`GET /api/events` lists curated events and available CelesTrak presets. Use `sw-YYYY-MM-DD-N` (for example, `sw-2003-10-28-7`) as the event ID on both replay routes for an `N`-day custom window; an invalid or unavailable window returns `404`. Live assessment `env` includes `dst`, `dst_min_24h`, `dst_time`, and `tec`; these are nullable when the data is unavailable.
 
 ## Limitations
 
 - Drag uses a recent average of 3-hour ap inputs for observations, a circular orbit and a fixed ballistic coefficient. It reproduces the direction and timing of the Feb 2022 density rise but underestimates its size (SpaceX reported up to 50% higher drag than previous launches; the model peaks near +14%).
 - The deployment asset in the Starlink replay is a synthetic 210 km, 53.2° orbit, not historical TLEs.
-- Replays have Kp/ap/F10.7 only. They do not assess flare, proton or electron effects, but geomagnetic impacts on PNT, HF, SATCOM and orbit prediction still apply.
+- Replays have Kp/ap/F10.7 only. They do not use Dst, GloTEC, or flare and particle observations; geomagnetic impacts on PNT, HF, SATCOM and orbit prediction still apply.
+- Kyoto Dst is provisional. The GloTEC delay estimate is for an uncorrected vertical GPS L1 path at the peak TEC cell, not a local positioning error or a prediction of scintillation.
 - Asset positions on the globe use the bundled TLE catalog propagated to the current time, even during replays.
 - Launch schedules can change, and imprecise dates are placeholders. Insertion altitude, exposure time, and ballistic coefficient are assumptions unless supplied by the operator. Modeled COA feasibility does not verify vehicle performance, range availability, or spacecraft readiness.
 - Severity thresholds are prototype values for operator review, not validated operational criteria.
