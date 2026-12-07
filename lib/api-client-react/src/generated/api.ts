@@ -28,8 +28,11 @@ import type {
   Decision,
   DecisionInput,
   ErrorResponse,
+  GetLaunchCoaParams,
   GetReplayParams,
   HealthStatus,
+  LaunchBoard,
+  LaunchCoa,
   Replay,
   ReplayCatalog,
   SatelliteCatalog,
@@ -752,6 +755,215 @@ export const useCreateDecision = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getCreateDecisionMutationOptions(options), queryClient);
     }
+
+export const getGetLaunchBoardUrl = () => {
+
+
+
+
+  return `/api/launches`
+}
+
+/**
+ * @summary Upcoming launches and recently launched objects screened against the space-weather forecast
+ */
+export const getLaunchBoard = async ( options?: Parameters<typeof customFetch>[1]): Promise<LaunchBoard> => {
+
+  return customFetch<LaunchBoard>(getGetLaunchBoardUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLaunchBoardQueryKey = () => {
+    return [
+    `/api/launches`
+    ] as const;
+    }
+
+
+export const getGetLaunchBoardQueryOptions = <TData = Awaited<ReturnType<typeof getLaunchBoard>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchBoard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLaunchBoardQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLaunchBoard>>> = ({ signal }) => getLaunchBoard({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLaunchBoard>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLaunchBoardQueryResult = NonNullable<Awaited<ReturnType<typeof getLaunchBoard>>>
+export type GetLaunchBoardQueryError = ErrorType<unknown>
+
+
+export function useGetLaunchBoard<TData = Awaited<ReturnType<typeof getLaunchBoard>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchBoard>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLaunchBoard>>,
+          TError,
+          Awaited<ReturnType<typeof getLaunchBoard>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLaunchBoard<TData = Awaited<ReturnType<typeof getLaunchBoard>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchBoard>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLaunchBoard>>,
+          TError,
+          Awaited<ReturnType<typeof getLaunchBoard>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLaunchBoard<TData = Awaited<ReturnType<typeof getLaunchBoard>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchBoard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Upcoming launches and recently launched objects screened against the space-weather forecast
+ */
+
+export function useGetLaunchBoard<TData = Awaited<ReturnType<typeof getLaunchBoard>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchBoard>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLaunchBoardQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetLaunchCoaUrl = (params: GetLaunchCoaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/launches/coa?${stringifiedParams}` : `/api/launches/coa`
+}
+
+/**
+ * @summary Ranked courses of action for one upcoming launch
+ */
+export const getLaunchCoa = async (params: GetLaunchCoaParams, options?: Parameters<typeof customFetch>[1]): Promise<LaunchCoa> => {
+
+  return customFetch<LaunchCoa>(getGetLaunchCoaUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLaunchCoaQueryKey = (params?: GetLaunchCoaParams,) => {
+    return [
+    `/api/launches/coa`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetLaunchCoaQueryOptions = <TData = Awaited<ReturnType<typeof getLaunchCoa>>, TError = ErrorType<ErrorResponse>>(params: GetLaunchCoaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchCoa>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLaunchCoaQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLaunchCoa>>> = ({ signal }) => getLaunchCoa(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLaunchCoa>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLaunchCoaQueryResult = NonNullable<Awaited<ReturnType<typeof getLaunchCoa>>>
+export type GetLaunchCoaQueryError = ErrorType<ErrorResponse>
+
+
+export function useGetLaunchCoa<TData = Awaited<ReturnType<typeof getLaunchCoa>>, TError = ErrorType<ErrorResponse>>(
+ params: GetLaunchCoaParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchCoa>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLaunchCoa>>,
+          TError,
+          Awaited<ReturnType<typeof getLaunchCoa>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLaunchCoa<TData = Awaited<ReturnType<typeof getLaunchCoa>>, TError = ErrorType<ErrorResponse>>(
+ params: GetLaunchCoaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchCoa>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLaunchCoa>>,
+          TError,
+          Awaited<ReturnType<typeof getLaunchCoa>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLaunchCoa<TData = Awaited<ReturnType<typeof getLaunchCoa>>, TError = ErrorType<ErrorResponse>>(
+ params: GetLaunchCoaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchCoa>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Ranked courses of action for one upcoming launch
+ */
+
+export function useGetLaunchCoa<TData = Awaited<ReturnType<typeof getLaunchCoa>>, TError = ErrorType<ErrorResponse>>(
+ params: GetLaunchCoaParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLaunchCoa>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLaunchCoaQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getHealthCheckUrl = () => {
 

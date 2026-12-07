@@ -160,6 +160,77 @@ export const GetReplayQueryParams = zod.object({
 })
 
 export const GetReplayResponse = zod.object({
+  "coa": zod.union([zod.object({
+  "name": zod.string(),
+  "start": zod.string(),
+  "altKm": zod.number(),
+  "ballistic": zod.number(),
+  "exposureH": zod.number(),
+  "status": zod.enum(['assessed', 'beyond_horizon', 'insufficient_data', 'not_applicable']),
+  "message": zod.string().nullable(),
+  "forecastStart": zod.string().nullable(),
+  "forecastEnd": zod.string().nullable(),
+  "plan": zod.union([zod.object({
+  "altKm": zod.number(),
+  "ballistic": zod.number(),
+  "exposureH": zod.number(),
+  "kpMax": zod.number(),
+  "kpMaxTime": zod.string(),
+  "g": zod.int().nullable(),
+  "apEff": zod.number(),
+  "f107": zod.number(),
+  "f81": zod.number(),
+  "confidence": zod.string(),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "level": zod.string(),
+  "densityRatio": zod.number(),
+  "decayKmPerDay": zod.number(),
+  "decayQuietKmPerDay": zod.number(),
+  "alongTrackKm24h": zod.number(),
+  "altitudeLossKm": zod.number(),
+  "lifetimeDays": zod.number().nullable(),
+  "lifetimeQuietDays": zod.number().nullable()
+}),zod.null()]),
+  "coas": zod.array(zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['proceed', 'slip', 'raise', 'mitigate']),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "actions": zod.array(zod.string()),
+  "tradeoffs": zod.array(zod.string()),
+  "feasible": zod.boolean(),
+  "delayH": zod.number(),
+  "altDeltaKm": zod.number(),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "level": zod.string(),
+  "costRank": zod.int(),
+  "recommended": zod.boolean(),
+  "eval": zod.union([zod.object({
+  "altKm": zod.number(),
+  "ballistic": zod.number(),
+  "exposureH": zod.number(),
+  "kpMax": zod.number(),
+  "kpMaxTime": zod.string(),
+  "g": zod.int().nullable(),
+  "apEff": zod.number(),
+  "f107": zod.number(),
+  "f81": zod.number(),
+  "confidence": zod.string(),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "level": zod.string(),
+  "densityRatio": zod.number(),
+  "decayKmPerDay": zod.number(),
+  "decayQuietKmPerDay": zod.number(),
+  "alongTrackKm24h": zod.number(),
+  "altitudeLossKm": zod.number(),
+  "lifetimeDays": zod.number().nullable(),
+  "lifetimeQuietDays": zod.number().nullable()
+}),zod.null()])
+})),
+  "recommendedId": zod.string().nullable(),
+  "assumptions": zod.array(zod.string()),
+  "launchFactors": zod.array(zod.string())
+}),zod.null()]).describe('Hindsight courses of action for a historical deployment (null when the event has none)'),
   "id": zod.string(),
   "name": zod.string(),
   "summary": zod.string(),
@@ -336,7 +407,7 @@ export const createDecisionBodyNoteMax = 500;
 
 
 export const CreateDecisionBody = zod.object({
-  "mode": zod.enum(['live', 'replay', 'whatif']),
+  "mode": zod.enum(['live', 'replay', 'whatif', 'launch']),
   "scenario": zod.string().min(1).max(createDecisionBodyScenarioMax),
   "periodTime": zod.string(),
   "impactId": zod.string(),
@@ -362,6 +433,191 @@ export const CreateDecisionResponse = zod.object({
   "operator": zod.string(),
   "note": zod.string()
 })
+
+
+/**
+ * @summary Upcoming launches and recently launched objects screened against the space-weather forecast
+ */
+export const GetLaunchBoardResponse = zod.object({
+  "generatedAt": zod.string(),
+  "forecastStart": zod.string().nullable(),
+  "forecastEnd": zod.string().nullable(),
+  "launches": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "net": zod.string(),
+  "windowStart": zod.string().nullable(),
+  "windowEnd": zod.string().nullable(),
+  "status": zod.string().nullable(),
+  "netPrecision": zod.string().nullable(),
+  "dateFirm": zod.boolean(),
+  "provider": zod.string().nullable(),
+  "rocket": zod.string().nullable(),
+  "mission": zod.string().nullable(),
+  "missionType": zod.string().nullable(),
+  "orbit": zod.string(),
+  "pad": zod.string().nullable(),
+  "location": zod.string().nullable(),
+  "launchDesignator": zod.string().nullable(),
+  "insertionAltKm": zod.number().nullable(),
+  "dragRelevant": zod.boolean(),
+  "insertionNote": zod.string(),
+  "ballistic": zod.number()
+}).and(zod.object({
+  "assessment": zod.enum(['assessed', 'beyond_horizon', 'insufficient_data', 'not_applicable']),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "level": zod.string(),
+  "kpMax": zod.number().nullable(),
+  "confidence": zod.string().nullable()
+}))),
+  "recent": zod.array(zod.object({
+  "designator": zod.string(),
+  "launchName": zod.string(),
+  "launchNet": zod.string().nullable(),
+  "provider": zod.string().nullable(),
+  "orbit": zod.string().nullable(),
+  "objects": zod.int(),
+  "leoObjects": zod.int(),
+  "lowest": zod.object({
+  "name": zod.string(),
+  "noradId": zod.string(),
+  "perigeeKm": zod.number(),
+  "apogeeKm": zod.number(),
+  "inclination": zod.number(),
+  "observedDecayKmDay": zod.number().nullable(),
+  "epoch": zod.string()
+}),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "level": zod.string(),
+  "action": zod.string(),
+  "reentering": zod.boolean(),
+  "forecast": zod.union([zod.null(),zod.object({
+  "kpMax": zod.number(),
+  "apEff": zod.number(),
+  "densityChange": zod.number(),
+  "predictedDecayKmDay": zod.number(),
+  "alongTrackKm24h": zod.number(),
+  "method": zod.string(),
+  "confidence": zod.string()
+})])
+})),
+  "sources": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "url": zod.string(),
+  "status": zod.enum(['available', 'stale', 'unavailable']),
+  "fetchedAt": zod.string().nullable(),
+  "observedAt": zod.string().nullable(),
+  "error": zod.string().nullable()
+})),
+  "notes": zod.array(zod.string())
+})
+
+
+/**
+ * @summary Ranked courses of action for one upcoming launch
+ */
+export const GetLaunchCoaQueryParams = zod.object({
+  "id": zod.coerce.string(),
+  "altKm": zod.coerce.number().optional(),
+  "ballistic": zod.coerce.number().optional(),
+  "exposureH": zod.coerce.number().optional()
+})
+
+export const GetLaunchCoaResponse = zod.object({
+  "name": zod.string(),
+  "start": zod.string(),
+  "altKm": zod.number(),
+  "ballistic": zod.number(),
+  "exposureH": zod.number(),
+  "status": zod.enum(['assessed', 'beyond_horizon', 'insufficient_data', 'not_applicable']),
+  "message": zod.string().nullable(),
+  "forecastStart": zod.string().nullable(),
+  "forecastEnd": zod.string().nullable(),
+  "plan": zod.union([zod.object({
+  "altKm": zod.number(),
+  "ballistic": zod.number(),
+  "exposureH": zod.number(),
+  "kpMax": zod.number(),
+  "kpMaxTime": zod.string(),
+  "g": zod.int().nullable(),
+  "apEff": zod.number(),
+  "f107": zod.number(),
+  "f81": zod.number(),
+  "confidence": zod.string(),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "level": zod.string(),
+  "densityRatio": zod.number(),
+  "decayKmPerDay": zod.number(),
+  "decayQuietKmPerDay": zod.number(),
+  "alongTrackKm24h": zod.number(),
+  "altitudeLossKm": zod.number(),
+  "lifetimeDays": zod.number().nullable(),
+  "lifetimeQuietDays": zod.number().nullable()
+}),zod.null()]),
+  "coas": zod.array(zod.object({
+  "id": zod.string(),
+  "kind": zod.enum(['proceed', 'slip', 'raise', 'mitigate']),
+  "title": zod.string(),
+  "summary": zod.string(),
+  "actions": zod.array(zod.string()),
+  "tradeoffs": zod.array(zod.string()),
+  "feasible": zod.boolean(),
+  "delayH": zod.number(),
+  "altDeltaKm": zod.number(),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "level": zod.string(),
+  "costRank": zod.int(),
+  "recommended": zod.boolean(),
+  "eval": zod.union([zod.object({
+  "altKm": zod.number(),
+  "ballistic": zod.number(),
+  "exposureH": zod.number(),
+  "kpMax": zod.number(),
+  "kpMaxTime": zod.string(),
+  "g": zod.int().nullable(),
+  "apEff": zod.number(),
+  "f107": zod.number(),
+  "f81": zod.number(),
+  "confidence": zod.string(),
+  "severity": zod.enum(['green', 'yellow', 'orange', 'red', 'unknown']),
+  "level": zod.string(),
+  "densityRatio": zod.number(),
+  "decayKmPerDay": zod.number(),
+  "decayQuietKmPerDay": zod.number(),
+  "alongTrackKm24h": zod.number(),
+  "altitudeLossKm": zod.number(),
+  "lifetimeDays": zod.number().nullable(),
+  "lifetimeQuietDays": zod.number().nullable()
+}),zod.null()])
+})),
+  "recommendedId": zod.string().nullable(),
+  "assumptions": zod.array(zod.string()),
+  "launchFactors": zod.array(zod.string())
+}).and(zod.object({
+  "launch": zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "net": zod.string(),
+  "windowStart": zod.string().nullable(),
+  "windowEnd": zod.string().nullable(),
+  "status": zod.string().nullable(),
+  "netPrecision": zod.string().nullable(),
+  "dateFirm": zod.boolean(),
+  "provider": zod.string().nullable(),
+  "rocket": zod.string().nullable(),
+  "mission": zod.string().nullable(),
+  "missionType": zod.string().nullable(),
+  "orbit": zod.string(),
+  "pad": zod.string().nullable(),
+  "location": zod.string().nullable(),
+  "launchDesignator": zod.string().nullable(),
+  "insertionAltKm": zod.number().nullable(),
+  "dragRelevant": zod.boolean(),
+  "insertionNote": zod.string(),
+  "ballistic": zod.number()
+})
+}))
 
 
 /**

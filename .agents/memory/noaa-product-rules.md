@@ -16,3 +16,5 @@ Days 1–3 use NOAA short-term forecasts; days 4–10 use the 27-day outlook and
 **How to apply:** Never turn probabilities into deterministic R/S levels or present a short-term OVATION snapshot as a ten-day aurora forecast.
 
 **Extension (2026-12-07):** Non-weather public datasets listed in the hackathon catalog (CelesTrak orbit elements, CelesTrak SW-All.csv history) are allowed for satellites and historical replay. The user asked to make this app better than the competing `devin` branch (Python/Cesium app with drag physics, launch COAs, replay, what-if, audit log).
+
+**Extension (2026-12-07, launch planning):** Launch Library 2 and the CelesTrak last-30-days group are also allowed. The user wants drag from NRLMSIS 2.1 (same standard model as the `devin` branch), but without Python at runtime: keep the precomputed table and its generator script. Launch insertion altitudes are assumptions by orbit type and must be labelled as such.

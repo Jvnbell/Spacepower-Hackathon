@@ -1,4 +1,4 @@
-import type { Conditions, Period, Tec } from "@workspace/api-client-react";
+import type { CoaResult, Conditions, Period, Tec } from "@workspace/api-client-react";
 import type { FleetRow } from "@/lib/sats";
 import { fmtNum, fmtUtc, SEV_LABEL } from "@/lib/sw";
 
@@ -14,6 +14,7 @@ export interface BriefInput {
   operator: string;
   finding?: string | null;
   limitations?: string | null;
+  coa?: { result: CoaResult; label: string } | null;
 }
 
 const MODE_LABEL: Record<Mode, string> = {
@@ -61,6 +62,7 @@ export function buildBrief(b: BriefInput): string {
     L.push(rule, "DRAG SCREENING (screening model, not an orbit determination)");
     for (const d of p.drag) L.push(`  ${String(d.altitudeKm).padStart(4)} km  density x${d.densityRatio.toFixed(2)}  along-track ${d.alongTrackKm24h.toFixed(1)} km/24h  decay ${d.decayKmPerDay.toFixed(2)} km/day`);
   }
+  if (b.coa) briefCoa(L, b.coa.result, b.coa.label);
   const top = b.fleet.filter((r) => r.sev !== "green").slice(0, 8);
   L.push(rule, `TOP EXPOSED SATELLITES (${b.fleet.length} tracked)`);
   if (!top.length) L.push("  No satellites above nominal for this period.");
@@ -78,4 +80,18 @@ export function buildBrief(b: BriefInput): string {
   if (b.limitations) L.push(`  - ${b.limitations}`);
   L.push("", "UNCLASSIFIED");
   return L.join("\n");
+}
+
+function briefCoa(L: string[], c: CoaResult, label: string) {
+  L.push(rule, `LAUNCH COURSES OF ACTION: ${label}`);
+  L.push(`  ${c.name}  launch ${fmtUtc(c.start)}${c.status !== "not_applicable" ? `  insertion ${c.altKm} km  Cd*A/m ${c.ballistic} m2/kg  exposure ${c.exposureH} h` : ""}`);
+  if (c.message) L.push(`  ${c.status.toUpperCase().replace("_", " ")}: ${c.message}`);
+  for (const x of c.coas) {
+    const tag = !x.feasible ? "N/A" : SEV_LABEL[x.severity].toUpperCase();
+    L.push(`  ${x.recommended ? "*" : " "} ${x.id} [${tag.padEnd(8)}] ${x.title}${x.recommended ? "  << RECOMMENDED" : ""}`);
+    L.push(`      ${x.summary}`);
+    if (x.feasible) for (const t of x.tradeoffs) L.push(`      TRADEOFF: ${t}`);
+  }
+  for (const f of c.launchFactors) L.push(`  LAUNCH DAY: ${f}`);
+  for (const a of c.assumptions) L.push(`  ASSUMPTION: ${a}`);
 }

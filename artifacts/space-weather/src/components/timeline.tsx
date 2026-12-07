@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, SkipBack, SkipForward, Crosshair, Flag } from "lucide-react";
 import type { Period } from "@workspace/api-client-react";
-import { fmtDay, fmtUtc, kpSev, SEV_HEX } from "@/lib/sw";
+import { fmtDay, fmtUtc, kpSev, SEV_HEX, type Sev } from "@/lib/sw";
+
+export type LaunchMarker = { index: number; label: string; sev: Sev; selected: boolean };
 
 const G_BANDS = [
   { from: 0, to: 5, label: "G0", color: "hsl(152 50% 30% / .10)" },
@@ -13,7 +15,7 @@ const G_BANDS = [
 ];
 const MAX = 9.5;
 
-export function Timeline({ periods, index, onChange, nowIndex, marker, flag }: { periods: Period[]; index: number; onChange: (i: number) => void; nowIndex: number; marker?: { index: number; label: string } | null; flag?: { index: number; label: string } | null }) {
+export function Timeline({ periods, index, onChange, nowIndex, marker, flag, launches = [] }: { periods: Period[]; index: number; onChange: (i: number) => void; nowIndex: number; marker?: { index: number; label: string } | null; flag?: { index: number; label: string } | null; launches?: LaunchMarker[] }) {
   const [playing, setPlaying] = useState(false);
   const idxRef = useRef(index);
   idxRef.current = index;
@@ -42,6 +44,8 @@ export function Timeline({ periods, index, onChange, nowIndex, marker, flag }: {
   }
 
   const sel = periods[index];
+  const launchesAt = new Map<number, LaunchMarker[]>();
+  for (const l of launches) launchesAt.set(l.index, [...(launchesAt.get(l.index) ?? []), l]);
   const firstOutlook = periods.findIndex((p) => p.kind === "outlook");
   const btn = "h-8 w-8 grid place-items-center rounded-md border border-border hover:border-primary hover:text-primary transition-colors active:scale-95";
 
@@ -115,6 +119,15 @@ export function Timeline({ periods, index, onChange, nowIndex, marker, flag }: {
                     />
                     {marker && i === marker.index && <span className="absolute inset-y-0 left-1/2 border-l-2 border-dashed border-[#e8eefc]/80 pointer-events-none" title={marker.label} />}
                     {flag && i === flag.index && <span className="absolute top-0 left-1/2 -translate-x-1/2 text-[8px] font-mono text-accent bg-background/80 px-0.5 rounded pointer-events-none">FLAG</span>}
+                    {launchesAt.has(i) && (() => {
+                      const ls = launchesAt.get(i)!;
+                      const worst = ls.find((l) => l.selected) ?? ls[0]!;
+                      return (
+                        <span className="absolute bottom-0 left-1/2 -translate-x-1/2 pointer-events-none flex flex-col items-center" title={ls.map((l) => l.label).join("\n")} data-testid={`marker-launch-${i}`}>
+                          <span className={`block w-0 h-0 border-x-[5px] border-x-transparent border-b-[8px] ${worst.selected ? "drop-shadow-[0_0_3px_#e8eefc]" : ""}`} style={{ borderBottomColor: worst.selected ? "#e8eefc" : SEV_HEX[worst.sev] }} />
+                        </span>
+                      );
+                    })()}
                     {i === nowIndex && <span className="absolute -top-0 left-1/2 -translate-x-1/2 text-[8px] font-mono text-accent">NOW</span>}
                   </button>
                 );
@@ -138,10 +151,11 @@ export function Timeline({ periods, index, onChange, nowIndex, marker, flag }: {
             aria-label="Select forecast period"
             data-testid="input-period-slider"
           />
-          {(marker || flag) && (
+          {(marker || flag || launches.length > 0) && (
             <div className="mt-1 flex flex-wrap gap-x-4 text-[10px] font-mono text-muted-foreground">
               {marker && <span><span className="text-foreground">Dashed line</span> = {marker.label}</span>}
               {flag && <span><span className="text-accent">FLAG</span> = {flag.label}</span>}
+              {launches.length > 0 && <span data-testid="text-launch-legend"><span className="text-foreground">▲</span> = launch window ({launches.length} in forecast; colour = drag screen, white = selected)</span>}
             </div>
           )}
           {firstOutlook > 0 && (

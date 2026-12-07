@@ -7,6 +7,11 @@ import {
   getGetSatellitesQueryKey,
   useGetReplay,
   getGetReplayQueryKey,
+  useGetLaunchBoard,
+  getGetLaunchBoardQueryKey,
+  useGetLaunchCoa,
+  getGetLaunchCoaQueryKey,
+  type GetLaunchCoaParams,
   type Exposure,
   type GetReplayParams,
   type Period,
@@ -26,6 +31,9 @@ import { FleetPanel } from "@/components/fleet-panel";
 import { DecisionLog } from "@/components/decisions";
 import { BriefDialog } from "@/components/brief-dialog";
 import { SatDetail } from "@/components/sat-detail";
+import { LaunchBoardPanel, RecentObjectsPanel } from "@/components/launch-board";
+import { CoaPanel, type CoaInputs } from "@/components/coa-panel";
+import type { LaunchMarker } from "@/components/timeline";
 import type { GlobeSat } from "@/components/globe/earth-globe";
 import { buildBrief, type Mode } from "@/lib/brief";
 import { buildRecs, fleetRows, geoAt, geoVec, orbitTrack, type Geo } from "@/lib/sats";
@@ -59,6 +67,18 @@ export default function Dashboard() {
   });
   const replay = mode === "replay" && replayParams ? replayQ.data : undefined;
   const [whatIf, setWhatIf] = useState<WhatIf | null>(null);
+
+  // Launch planning (live forecast only)
+  const boardQ = useGetLaunchBoard({ query: { queryKey: getGetLaunchBoardQueryKey(), refetchInterval: 300000, refetchOnWindowFocus: false } });
+  const board = boardQ.data;
+  const [launchSel, setLaunchSel] = useState<string | null>(null);
+  const [coaOverride, setCoaOverride] = useState<CoaInputs | null>(null);
+  const launchId = launchSel ?? board?.launches.find((l) => l.assessment === "assessed" && l.dragRelevant)?.id ?? board?.launches[0]?.id ?? null;
+  const coaParams: GetLaunchCoaParams | undefined = launchId ? { id: launchId, ...(coaOverride ?? {}) } : undefined;
+  const coaQ = useGetLaunchCoa(coaParams ?? { id: "" }, {
+    query: { enabled: mode === "live" && !!launchId, queryKey: getGetLaunchCoaQueryKey(coaParams), staleTime: 120000, retry: false, placeholderData: (prev) => (prev && prev.launch.id === launchId ? prev : undefined) },
+  });
+  const coa = coaQ.data && coaQ.data.launch.id === launchId ? coaQ.data : undefined;
 
   const [operator, setOperatorState] = useState(() => {
     try {
@@ -104,6 +124,16 @@ export default function Dashboard() {
   const nowIndex = useMemo(() => (mode === "live" ? nearestPeriodIndex(periods, now) : -1), [mode, periods, now]);
   const markerIdx = replay?.marker ? nearestPeriodIndex(periods, Date.parse(replay.marker.time)) : null;
   const flagIdx = replay?.flag ? nearestPeriodIndex(periods, Date.parse(replay.flag.time)) : null;
+  const launchMarkers = useMemo<LaunchMarker[]>(() => {
+    if (mode !== "live" || !periods.length || !board) return [];
+    const t0 = Date.parse(periods[0].time);
+    const t1 = Date.parse(periods[periods.length - 1].endTime);
+    return board.launches.flatMap((l) => {
+      const t = Date.parse(l.windowStart ?? l.net);
+      if (!(t >= t0 && t < t1)) return [];
+      return [{ index: nearestPeriodIndex(periods, t), label: `${l.name} · ${fmtUtc(l.windowStart ?? l.net)} · ${l.level}`, sev: l.assessment === "assessed" ? l.severity : "unknown", selected: l.id === launchId }];
+    });
+  }, [mode, periods, board, launchId]);
 
   const [index, setIndex] = useState(0);
   const scenKey = `${mode}:${replay?.id ?? ""}:${replay?.start ?? ""}:${periods.length > 0}`;
@@ -188,9 +218,10 @@ export default function Dashboard() {
             operator,
             finding: replay?.finding ?? null,
             limitations: replay?.limitations ?? null,
+            coa: mode === "replay" && replay?.coa ? { result: replay.coa, label: "HINDSIGHT (archived observations as a perfect forecast)" } : mode === "live" && coa ? { result: coa, label: "LIVE FORECAST" } : null,
           })
         : "",
-    [briefOpen, mode, scen.name, sel, data, rows, operator, replay],
+    [briefOpen, mode, scen.name, sel, data, rows, operator, replay, coa],
   );
 
   if (q.isLoading) {
@@ -306,13 +337,48 @@ export default function Dashboard() {
               nowIndex={nowIndex}
               marker={replay?.marker && markerIdx != null ? { index: markerIdx, label: replay.marker.label } : null}
               flag={replay?.flag && flagIdx != null ? { index: flagIdx, label: `first flag${replay.flag.leadHours != null ? `, ${replay.flag.leadHours.toFixed(1)} h lead` : ""}` } : null}
+              launches={launchMarkers}
             />
           )
+        )}
+        {mode === "live" && (
+          <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 items-start" data-testid="section-launch">
+            <LaunchBoardPanel
+              board={board}
+              loading={boardQ.isLoading}
+              error={boardQ.isError}
+              selectedId={launchId}
+              onSelect={(id) => {
+                setLaunchSel(id);
+                setCoaOverride(null);
+              }}
+            />
+            <CoaPanel
+              result={coa}
+              title={coa ? `${coa.launch.name}${coa.launch.location ? ` · ${coa.launch.location}` : ""}` : board?.launches.find((l) => l.id === launchId)?.name ?? "No launch selected"}
+              ctx={coa ? { mode: "launch", scenario: `Launch: ${coa.launch.name}`, periodTime: coa.start, operator, setOperator } : null}
+              scenarioKey={launchId ?? "none"}
+              inputs={coa && coa.status !== "not_applicable" ? { altKm: coa.altKm, ballistic: coa.ballistic, exposureH: coa.exposureH } : null}
+              onInputs={setCoaOverride}
+              loading={coaQ.isFetching}
+              error={coaQ.isError}
+            />
+          </div>
+        )}
+        {mode === "replay" && replay?.coa && (
+          <CoaPanel
+            result={replay.coa}
+            title={`${replay.coa.name}: what the options were, in hindsight`}
+            ctx={{ mode: "replay", scenario: scen.name, periodTime: replay.coa.start, operator, setOperator }}
+            scenarioKey={replay.id}
+            hindsight
+          />
         )}
         <div className="grid lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-4 items-start">
           <FleetPanel rows={rows} selectedId={selSat} onSelect={setSelSat} period={sel} loading={satQ.isLoading} error={satQ.isError} />
           <DecisionLog />
         </div>
+        {mode === "live" && <RecentObjectsPanel board={board} loading={boardQ.isLoading} error={boardQ.isError} />}
         <AlertsFeed alerts={data.alerts} />
         <SourcesFooter sources={data.sources} disclaimer={data.disclaimer} scalesUrl={data.scalesUrl} generatedAt={data.generatedAt} cacheSeconds={data.cacheSeconds} />
       </main>

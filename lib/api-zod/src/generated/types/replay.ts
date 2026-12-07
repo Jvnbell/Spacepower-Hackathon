@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { CoaResult } from './coaResult';
 import type { Exposure } from './exposure';
 import type { Marker } from './marker';
 import type { Period } from './period';
@@ -13,6 +14,8 @@ import type { ReplaySource } from './replaySource';
 import type { Satellite } from './satellite';
 
 export interface Replay {
+  /** Hindsight courses of action for a historical deployment (null when the event has none) */
+  coa: CoaResult | null;
   id: string;
   name: string;
   summary: string;
