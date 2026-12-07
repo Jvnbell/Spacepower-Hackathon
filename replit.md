@@ -2,25 +2,22 @@
 
 An unclassified hackathon dashboard translating public NOAA SWPC space-weather forecasts into explainable mission-impact screening on a 3D Earth.
 
-## Run & Operate
+## Managed workflows
 
 - API managed workflow: `artifacts/api-server: API Server`
 - Frontend managed workflow: `artifacts/space-weather: web`
-- `pnpm --filter @workspace/scripts exec tsx --test ../artifacts/api-server/src/lib/space-weather.test.ts` — NOAA normalization, thresholds, partial-data and cache tests
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- This dashboard does not require a database, API key or sign-in.
+
+The artifact router serves `/` from the web service (port `24426`, `BASE_PATH=/`) and `/api` from Express (port `8080`). The API deployment uses `/api/healthz` for its startup check, and the web deployment serves `artifacts/space-weather/dist/public`. This dashboard does not require a database, API key, or sign-in. See the [README](README.md#run-locally) for standalone setup, local proxying, and test and build commands.
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
+- UI: React, Vite, React Query, Three.js
+- Validation: Zod (`zod/v4`)
 - API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- API build: esbuild (ES module bundle)
+- `lib/db` is separate PostgreSQL/Drizzle workspace tooling; the dashboard does not use it.
 
 ## Where things live
 
@@ -30,22 +27,7 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 - `artifacts/api-server/src/lib/space-weather.ts` — ten-day snapshot assembly.
 - `lib/api-spec/openapi.yaml` — API source of truth; regenerate clients after edits.
 
-## Architecture decisions
-
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
-
-## Product
-
-_Describe the high-level user-facing capabilities of this app once they exist._
-
-## User preferences
-
-_Populate as you build — explicit user instructions worth remembering across sessions._
-
-## Gotchas
-
-_Populate as you build — sharp edges, "always run X before Y" rules._
-
 ## Pointers
 
+- [Architecture and data flow](README.md#architecture-and-data-flow), [API](README.md#api), and [forecast interpretation](README.md#interpreting-the-dashboard)
 - See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
