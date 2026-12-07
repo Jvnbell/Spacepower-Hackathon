@@ -28,7 +28,7 @@ export default function Timeline({ points, index, onIndex, marks = [], sevLabel 
           <g key={p.time} onClick={() => onIndex?.(i)} style={{ cursor: onIndex ? 'pointer' : 'default' }}>
             <rect x={i * bw} y={0} width={bw} height={H} fill="transparent" />
             <rect x={i * bw + 1} y={TOP + BAR_H - h} width={bw - 2} height={h} fill={gColor(p.kp)}
-              opacity={p.kind === 'predicted' ? 0.45 : i === index ? 1 : 0.8} />
+              opacity={p.kind === 'predicted' || p.kind === 'outlook' ? 0.45 : i === index ? 1 : 0.8} />
             <rect x={i * bw} y={STRIP_Y} width={bw} height={10} fill={sevColor(p.sev)} />
           </g>
         )

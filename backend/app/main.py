@@ -1,14 +1,14 @@
 """Space Weather Impact Translator API."""
 import pathlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import audit, events, sources
+from . import audit, coa, events, launches, sources
 from .assets import catalog
 from .brief import llm_brief, llm_configured, template_brief
 from .impacts import assess
@@ -127,6 +127,48 @@ def decide(d: Decision):
 @app.get("/api/decisions")
 def decisions():
     return audit.recent()
+
+
+@app.get("/api/sources")
+def source_status():
+    return {"noaa": sources.source_health(), "launch": launches.source_health()}
+
+
+@app.get("/api/alerts")
+def noaa_alerts():
+    return sources.alerts()
+
+
+@app.get("/api/launches")
+def launch_board():
+    return coa.launch_board()
+
+
+@app.get("/api/launches/{launch_id}/coa")
+def launch_coa(launch_id: str, alt_km: float | None = Query(None, ge=150, le=2000),
+               bc: float | None = Query(None, gt=0, le=0.2), exposure_h: float | None = Query(None, ge=3, le=240)):
+    launch = next((l for l in launches.upcoming() if str(l["id"]) == launch_id), None)
+    if launch is None:
+        raise HTTPException(404, "unknown launch")
+    res = coa.for_launch(launch, alt_km, bc, exposure_h)
+    start = launch["window_start"] or launch["net"]
+    if start:
+        lo, hi = coa._dt(start) - timedelta(days=1), coa._dt(start) + timedelta(days=8)
+        res["series"] = [r for r in coa.forecast_series() if lo <= coa._dt(r["time"]) <= hi]
+    return res
+
+
+@app.get("/api/coa/replay/{event_id}")
+def replay_coa(event_id: str):
+    try:
+        return coa.replay_coas(event_id)
+    except (FileNotFoundError, KeyError, TypeError):
+        raise HTTPException(404, "event has no deployment to plan")
+
+
+@app.get("/api/recent-objects")
+def recent_objects():
+    return coa.recent_object_risks()
 
 
 _static = pathlib.Path(__file__).resolve().parents[2] / "frontend" / "dist"

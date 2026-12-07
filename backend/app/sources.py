@@ -1,6 +1,7 @@
 """NOAA SWPC live feeds with an on-disk cache so the tool keeps working offline."""
 import json
 import os
+import re
 import pathlib
 import time
 from datetime import datetime, timezone
@@ -26,9 +27,19 @@ FEEDS = {
     "wind": "/json/rtsw/rtsw_wind_1m.json",
     "mag": "/json/rtsw/rtsw_mag_1m.json",
     "scales": "/products/noaa-scales.json",
+    "outlook27": "/text/27-day-outlook.txt",
+    "alerts": "/products/alerts.json",
 }
+FEED_LABELS = {
+    "kp": "Observed planetary Kp", "kp_forecast": "3-day Kp forecast (3-hourly)", "xray": "GOES X-ray flux",
+    "protons": "GOES integral protons", "electrons": "GOES integral electrons", "f107": "F10.7 radio flux",
+    "wind": "Solar wind plasma (RTSW)", "mag": "Solar wind magnetic field (RTSW)", "scales": "NOAA G/S/R scales + 3-day probabilities",
+    "outlook27": "27-day outlook (daily Ap / max Kp / F10.7)", "alerts": "NOAA alerts, watches and warnings",
+}
+TEXT_FEEDS = {"outlook27"}
 
 _mem: dict[str, tuple[float, object, str]] = {}
+_status: dict[str, dict] = {}
 
 
 def feed(name: str) -> tuple[object, str]:
@@ -41,16 +52,22 @@ def feed(name: str) -> tuple[object, str]:
         try:
             r = httpx.get(SWPC + FEEDS[name], timeout=10)
             r.raise_for_status()
-            data = r.json()
+            data = r.text if name in TEXT_FEEDS else r.json()
             CACHE.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(data))
             _mem[name] = (now, data, "live")
+            _status[name] = {"status": "live", "fetched_at": now, "error": None}
             return data, "live"
-        except (httpx.HTTPError, ValueError):
-            pass
-    data = json.loads(path.read_text()) if path.exists() else []
-    _mem[name] = (now, data, "cache")
-    return data, "cache"
+        except (httpx.HTTPError, ValueError) as e:
+            _status[name] = {"status": "cache", "fetched_at": None, "error": f"{type(e).__name__}: {e}"[:160]}
+    data = json.loads(path.read_text()) if path.exists() else None
+    prov = "cache" if data else "unavailable"
+    if data is None:
+        data = "" if name in TEXT_FEEDS else []
+    _status[name] = {**_status.get(name, {"error": None}), "status": prov,
+                     "fetched_at": path.stat().st_mtime if path.exists() else None}
+    _mem[name] = (now, data, prov)
+    return data, prov
 
 
 def _parse_time(s: str) -> datetime:
@@ -71,6 +88,7 @@ def live_env() -> dict:
     wind, _ = feed("wind")
     mag, _ = feed("mag")
 
+    missing = [FEED_LABELS[n] for n in ("kp", "xray", "protons", "electrons", "f107", "wind", "mag") if not feed(n)[0]]
     last = kp_rows[-1] if kp_rows else {"time_tag": datetime.now(timezone.utc).isoformat(), "Kp": 2.0}
     aps = [r.get("a_running") or kp_to_ap(r["Kp"]) for r in kp_rows[-3:]] or [kp_to_ap(last["Kp"])]
     x = _latest(xray, "0.1-0.8nm")
@@ -92,6 +110,8 @@ def live_env() -> dict:
         "sw_density": w["proton_density"] if w else None,
         "bz": m["bz_gsm"] if m else None,
         "source": "NOAA SWPC " + ("live" if kp_src == "live" else "cached snapshot"),
+        "missing": missing,
+        "assumed": [k for k, ok in (("Kp 2.0 (no Kp data)", bool(kp_rows)), ("F10.7 120 sfu (no flux data)", bool(fluxes))) if not ok],
     }
 
 
@@ -130,3 +150,76 @@ def _num(v):
         return float(v)
     except (TypeError, ValueError):
         return None
+
+
+def _latest_time(name: str, data) -> str | None:
+    if name == "outlook27" and isinstance(data, str):
+        m = re.search(r":Issued:\s+(\d{4}) (\w{3}) (\d{2}) (\d{2})(\d{2})", data)
+        return datetime.strptime(" ".join(m.groups()), "%Y %b %d %H %M").replace(tzinfo=timezone.utc).isoformat() if m else None
+    if name == "scales" and isinstance(data, dict) and "0" in data:
+        d = data["0"]
+        return f"{d['DateStamp']}T{d['TimeStamp']}Z"
+    if isinstance(data, list) and data and isinstance(data[-1], dict):
+        times = [r.get("time_tag") or r.get("issue_datetime") for r in data if isinstance(r, dict)]
+        times = [t for t in times if t]
+        return max(times) if times else None
+    return None
+
+
+def source_health() -> list[dict]:
+    out = []
+    for name in FEEDS:
+        data, prov = feed(name)
+        st = _status.get(name, {})
+        fetched = st.get("fetched_at")
+        out.append({
+            "id": name, "label": FEED_LABELS[name], "url": SWPC + FEEDS[name], "status": prov,
+            "fetched_at": datetime.fromtimestamp(fetched, timezone.utc).isoformat() if fetched else None,
+            "observed": _latest_time(name, data), "error": st.get("error") if prov != "live" else None,
+        })
+    return out
+
+
+def parse_outlook27(text: str) -> list[dict]:
+    rows = []
+    for line in (text or "").splitlines():
+        m = re.match(r"^(\d{4})\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d+)\s+(\d+)\s+([\d.]+)", line)
+        if not m:
+            continue
+        try:
+            date = datetime.strptime(f"{m[1]} {m[2]} {m[3]}", "%Y %b %d").date().isoformat()
+        except ValueError:
+            continue
+        rows.append({"date": date, "f107": float(m[4]), "ap": float(m[5]), "kp": float(m[6])})
+    return rows
+
+
+def outlook27() -> list[dict]:
+    return parse_outlook27(feed("outlook27")[0])
+
+
+_VALID_TO = re.compile(r"Valid To:\s*(\d{4} \w{3} \d{2} \d{4}) UTC")
+
+
+def alerts(now: datetime | None = None) -> list[dict]:
+    """Recent (24 h) messages plus warnings whose explicit Valid To is still in the future."""
+    now = now or datetime.now(timezone.utc)
+    rows, _ = feed("alerts")
+    out = []
+    for a in rows if isinstance(rows, list) else []:
+        try:
+            issued = _parse_time(a["issue_datetime"].replace(" ", "T"))
+        except (KeyError, ValueError, AttributeError):
+            continue
+        msg = str(a.get("message", ""))
+        m = _VALID_TO.search(msg)
+        if m:
+            active = datetime.strptime(m[1], "%Y %b %d %H%M").replace(tzinfo=timezone.utc) >= now
+        else:
+            active = (now - issued).total_seconds() <= 86400
+        if not active:
+            continue
+        head = next((ln.strip() for ln in msg.splitlines() if re.match(r"^(ALERT|WARNING|WATCH|SUMMARY|CANCEL|EXTENDED|CONTINUED)", ln.strip())), msg.splitlines()[0] if msg else "")
+        out.append({"id": f"{a.get('product_id')}-{a['issue_datetime']}", "product_id": a.get("product_id"),
+                    "issued": issued.isoformat(), "headline": head, "message": msg})
+    return sorted(out, key=lambda x: x["issued"], reverse=True)

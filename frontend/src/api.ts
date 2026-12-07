@@ -15,7 +15,7 @@ export type AssetState = {
 export type Env = {
   time: string; kp: number; ap: number; f107: number; f107a: number; xray_flux: number | null
   proton_pfu: number | null; electron_pfu: number | null; sw_speed: number | null; sw_density: number | null
-  bz: number | null; source: string
+  bz: number | null; source: string; missing?: string[]; assumed?: string[]
 }
 export type Assessment = {
   env: Env; scales: { G: number; R: number | null; S: number | null }
@@ -75,4 +75,50 @@ export function flareClass(f: number | null): string {
   if (f == null) return 'n/a'
   for (const [l, b] of [['X', 1e-4], ['M', 1e-5], ['C', 1e-6], ['B', 1e-7]] as const) if (f >= b) return `${l}${(f / b).toFixed(1)}`
   return `A${(f / 1e-8).toFixed(1)}`
+}
+
+export type SourceStatus = { id: string; label: string; url: string; status: string; fetched_at: string | null; observed?: string | null; error?: string | null }
+export type Alert = { id: string; product_id: string; issued: string; headline: string; message: string }
+export type LaunchRow = {
+  id: string; name: string; net: string; status: string; orbit: string; provider: string; location: string
+  date_firm: boolean; insertion_alt_km: number | null; drag_relevant: boolean; severity: number | null; level: string
+  kp_max: number | null; confidence?: string
+}
+export type CoaEval = {
+  kp_max: number; kp_max_time: string; g: number; ap_eff: number; confidence: string; alt_km: number; bc: number
+  exposure_h: number; severity: number; level: string; density_ratio: number; decay_km_day: number; decay_quiet_km_day: number
+  track_error_24h_km: number; altitude_loss_km: number; lifetime_days: number | null; lifetime_quiet_days: number | null
+}
+export type Coa = {
+  id: string; title: string; kind: string; eval: CoaEval | null; summary: string; actions: string[]; tradeoffs: string[]
+  feasible: boolean; delay_h: number; alt_delta_km: number; severity: number | null; level: string
+}
+export type SeriesPoint = { time: string; kp: number; ap: number; kind: string }
+export type CoaResult = {
+  launch: { id: string; name: string; net: string; window_start: string | null; status: string; orbit: string; provider: string
+    rocket: string; pad: string; location: string; date_firm: boolean; insertion_note: string; drag_relevant: boolean }
+  status: 'assessed' | 'beyond_horizon' | 'not_applicable'; message?: string; start?: string; alt_km?: number; bc?: number
+  exposure_h?: number; forecast_horizon?: string; plan: CoaEval | null; coas: Coa[]; recommended: string | null
+  assumptions?: string[]; launch_factors?: string[]; series?: SeriesPoint[]
+}
+export type RecentGroup = {
+  launch_designator: string; launch: { name: string; net: string; orbit: string; provider: string }
+  n_objects: number; n_leo: number; severity: number; level: string; action: string; reentering?: boolean
+  lowest: { norad_id: number; name: string; object_id: string; epoch: string; perigee_km: number; apogee_km: number; observed_decay_km_day: number }
+  forecast: { kp_max: number; ap_eff: number; density_change: number; observed_decay_km_day: number; predicted_decay_km_day: number; track_error_24h_km: number; confidence: string } | null
+}
+export type CoaParams = { alt_km?: number; bc?: number; exposure_h?: number }
+
+const qs = (p: CoaParams) => {
+  const e = Object.entries(p).filter(([, v]) => v != null && !Number.isNaN(v)) as [string, number][]
+  return e.length ? '?' + e.map(([k, v]) => `${k}=${v}`).join('&') : ''
+}
+
+export const coaApi = {
+  sources: () => req<{ noaa: SourceStatus[]; launch: SourceStatus[] }>('/api/sources'),
+  alerts: () => req<Alert[]>('/api/alerts'),
+  launches: () => req<LaunchRow[]>('/api/launches'),
+  launchCoa: (id: string, p: CoaParams = {}) => req<CoaResult>(`/api/launches/${id}/coa${qs(p)}`),
+  replayCoa: (id: string) => req<CoaResult>(`/api/coa/replay/${id}`),
+  recent: () => req<RecentGroup[]>('/api/recent-objects'),
 }

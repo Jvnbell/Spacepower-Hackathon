@@ -10,7 +10,7 @@ OUT = pathlib.Path(__file__).resolve().parents[1] / "data" / "events"
 EVENTS = {
     "starlink-2022": {
         "title": "Starlink Group 4-7 loss (Feb 2022)",
-        "start": "2022-02-01", "end": "2022-02-07",
+        "start": "2022-02-01", "end": "2022-02-12",
         "summary": "49 Starlink satellites deployed at ~210 km on 3 Feb 2022 met a minor (G1) "
                    "geomagnetic storm. SpaceX reported drag up to 50% higher than previous launches; "
                    "up to 40 satellites re-entered.",

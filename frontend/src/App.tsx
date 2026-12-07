@@ -3,12 +3,15 @@ import Globe from './components/Globe'
 import Timeline, { type TPoint } from './components/Timeline'
 import MissionBoard from './components/MissionBoard'
 import Conditions from './components/Conditions'
+import CoaBoard from './components/CoaBoard'
+import { LaunchBoard, RecentObjects, STARLINK_ID } from './components/LaunchBoard'
+import { Alerts, SourceHealth } from './components/Sources'
 import {
-  api, fmtTime, LEVELS, SEV_COLORS, sevColor,
-  type Assessment, type CatalogAsset, type Decision, type EventMeta, type Live, type Mission, type Timeline as TL, type WhatIfInput,
+  api, coaApi, fmtTime, LEVELS, SEV_COLORS, sevColor,
+  type Alert, type Assessment, type CatalogAsset, type Coa, type CoaParams, type CoaResult, type LaunchRow, type RecentGroup, type SourceStatus, type Decision, type EventMeta, type Live, type Mission, type Timeline as TL, type WhatIfInput,
 } from './api'
 
-type Mode = 'live' | 'replay' | 'whatif'
+type Mode = 'coa' | 'live' | 'replay' | 'whatif'
 
 const FLARES: [string, number | null][] = [['Live', null], ['None (B)', 1e-7], ['M1', 1e-5], ['M5', 5e-5], ['X1', 1e-4], ['X10', 1e-3]]
 const PROTONS: [string, number | null][] = [['Live', null], ['Background', 0.3], ['S1 (10 pfu)', 10], ['S2 (100)', 100], ['S3 (1,000)', 1e3], ['S4 (10,000)', 1e4]]
@@ -27,7 +30,7 @@ function Picker({ label, options, value, onChange }: { label: string; options: [
 }
 
 export default function App() {
-  const [mode, setMode] = useState<Mode>('replay')
+  const [mode, setMode] = useState<Mode>('coa')
   const [catalog, setCatalog] = useState<CatalogAsset[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [events, setEvents] = useState<EventMeta[]>([])
@@ -46,6 +49,26 @@ export default function App() {
   const [briefBusy, setBriefBusy] = useState(false)
   const [error, setError] = useState('')
   const stepCache = useRef(new Map<string, Assessment>())
+  const [launchRows, setLaunchRows] = useState<LaunchRow[]>([])
+  const [launchSel, setLaunchSel] = useState(STARLINK_ID)
+  const [coaParams, setCoaParams] = useState<CoaParams>({})
+  const [coaRes, setCoaRes] = useState<CoaResult | null>(null)
+  const [recent, setRecent] = useState<RecentGroup[]>([])
+  const [srcs, setSrcs] = useState<{ noaa: SourceStatus[]; launch: SourceStatus[] }>({ noaa: [], launch: [] })
+  const [alerts, setAlerts] = useState<Alert[]>([])
+
+  useEffect(() => {
+    coaApi.launches().then(setLaunchRows).catch((e) => setError(String(e)))
+    coaApi.recent().then(setRecent).catch(() => {})
+    coaApi.sources().then(setSrcs).catch(() => {})
+    coaApi.alerts().then(setAlerts).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    setCoaRes(null)
+    const req = launchSel === STARLINK_ID ? coaApi.replayCoa('starlink-2022') : coaApi.launchCoa(launchSel, coaParams)
+    req.then(setCoaRes).catch((e) => setError(String(e)))
+  }, [launchSel, coaParams])
 
   useEffect(() => {
     api.assets().then(setCatalog).catch((e) => setError(String(e)))
@@ -93,8 +116,8 @@ export default function App() {
 
   useEffect(() => { setAiBrief(null) }, [mode, index, eventId, wi])
 
-  const current: Assessment | null = mode === 'live' ? live : mode === 'replay' ? step : wiResult
-  const context = mode === 'live' ? 'live' : mode === 'replay' ? `replay:${eventId}:${index}` : `whatif:${JSON.stringify(wi)}`
+  const current: Assessment | null = mode === 'live' || mode === 'coa' ? live : mode === 'replay' ? step : wiResult
+  const context = mode === 'coa' ? `coa:${launchSel}` : mode === 'live' ? 'live' : mode === 'replay' ? `replay:${eventId}:${index}` : `whatif:${JSON.stringify(wi)}`
   const ctxDecisions = decisions[context] || {}
 
   const decide = useCallback(async (m: Mission, d: 'approve' | 'reject') => {
@@ -105,6 +128,32 @@ export default function App() {
       setLog((l) => [saved, ...l])
     } catch (e) { setError(String(e)) }
   }, [operator, context])
+
+  const decideCoa = useCallback(async (c: Coa, d: 'approve' | 'reject') => {
+    const entry: Decision = { mission_id: c.id, decision: d, operator, level: c.level, action: c.title, context }
+    try {
+      const saved = await api.decide(entry)
+      setDecisions((prev) => ({ ...prev, [context]: { ...(prev[context] || {}), [c.id]: d } }))
+      setLog((l) => [saved, ...l])
+    } catch (e) { setError(String(e)) }
+  }, [operator, context])
+
+  const coaPoints: TPoint[] = useMemo(() => {
+    if (!coaRes?.series || !coaRes.start) return []
+    const t0 = Date.parse(coaRes.start), t1 = t0 + (coaRes.exposure_h ?? 72) * 3600e3
+    return coaRes.series.map((p) => {
+      const t = Date.parse(p.time)
+      return { time: p.time, kp: p.kp, kind: p.kind, sev: t + 3 * 3600e3 > t0 && t < t1 ? coaRes.plan?.severity ?? 0 : 0 }
+    })
+  }, [coaRes])
+  const coaMarks = useMemo(() => {
+    if (!coaRes?.start) return []
+    const end = new Date(Date.parse(coaRes.start) + (coaRes.exposure_h ?? 72) * 3600e3).toISOString()
+    const marks = [{ time: coaRes.start, label: 'Launch / deploy', color: '#58a6ff' }, { time: end, label: 'Orbit raising', color: '#8b949e' }]
+    const slip = coaRes.coas.find((c) => c.id === 'COA-2' && c.feasible && c.delay_h > 0)
+    if (slip) marks.push({ time: new Date(Date.parse(coaRes.start) + slip.delay_h * 3600e3).toISOString(), label: `COA-2 slip`, color: '#2ea043' })
+    return marks
+  }, [coaRes])
 
   const genBrief = async () => {
     setBriefBusy(true)
@@ -132,9 +181,9 @@ export default function App() {
       <header>
         <h1>Space Weather Impact Translator<small>observations + forecasts → mission impact → action</small></h1>
         <div className="modes">
-          {(['live', 'replay', 'whatif'] as Mode[]).map((m) => (
+          {(['coa', 'live', 'replay', 'whatif'] as Mode[]).map((m) => (
             <button key={m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)}>
-              {m === 'live' ? 'Live (NOAA)' : m === 'replay' ? 'Historical replay' : 'What-if'}
+              {m === 'coa' ? 'Launch COAs' : m === 'live' ? 'Live (NOAA)' : m === 'replay' ? 'Historical replay' : 'What-if'}
             </button>
           ))}
         </div>
@@ -143,14 +192,45 @@ export default function App() {
         <span className="uncls">UNCLASSIFIED · OPEN DATA</span>
       </header>
       {current ? <Conditions a={current} /> : <div className="conditions muted">Loading conditions…</div>}
+      {(mode === 'live' || mode === 'coa') && (live?.env.missing?.length || live?.env.assumed?.length) ? (
+        <div className="partial">Partial data: {[...(live.env.missing ?? []).map((m) => `${m} unavailable`), ...(live.env.assumed ?? []).map((a) => `assumed ${a}`)].join(' · ')}. Affected values show n/a, never nominal.</div>
+      ) : null}
       {error && <div className="error">{error}</div>}
       <main>
         <section className="left">
-          <div className="globe-wrap">
+          {mode === 'coa' ? <LaunchBoard rows={launchRows} selected={launchSel} onSelect={(id) => { setCoaParams({}); setLaunchSel(id) }} /> : <div className="globe-wrap">
             <Globe catalog={catalog} states={current?.assets ?? []} deployment={deployment} selected={selected} onSelect={setSelected} />
             <div className="legend">{LEVELS.map((l, i) => <span key={l}><i style={{ background: SEV_COLORS[i] }} />{l}</span>)}</div>
-          </div>
+          </div>}
           <div className="bottom">
+            {mode === 'coa' && coaRes && (
+              <>
+                <div className="controls">
+                  <span className="now">Kp across launch + {coaRes.exposure_h ?? 72} h exposure window</span>
+                  {coaRes.plan && <span className="muted">{coaRes.plan.confidence}</span>}
+                </div>
+                {coaPoints.length > 0 && <Timeline points={coaPoints} marks={coaMarks} sevLabel="Planned-orbit drag risk during exposure" />}
+                {launchSel !== STARLINK_ID && coaRes.status !== 'not_applicable' && (
+                  <div className="coa-params">
+                    <span>What-if planning inputs:</span>
+                    <label>Insertion alt (km) <input type="number" min={150} max={2000} step={10} defaultValue={coaRes.alt_km} key={`a${launchSel}`}
+                      onBlur={(e) => setCoaParams((p) => ({ ...p, alt_km: Number(e.target.value) }))} /></label>
+                    <label>Exposure (h) <input type="number" min={3} max={240} step={3} defaultValue={coaRes.exposure_h} key={`e${launchSel}`}
+                      onBlur={(e) => setCoaParams((p) => ({ ...p, exposure_h: Number(e.target.value) }))} /></label>
+                    <label>BC (m²/kg) <input type="number" min={0.001} max={0.2} step={0.001} defaultValue={coaRes.bc} key={`b${launchSel}`}
+                      onBlur={(e) => setCoaParams((p) => ({ ...p, bc: Number(e.target.value) }))} /></label>
+                  </div>
+                )}
+                {coaRes.plan && (
+                  <div className="context">
+                    <div className="kpi"><div className="stat-l">Planned drag risk</div><div className="stat-v" style={{ color: sevColor(coaRes.plan.severity) }}>{coaRes.plan.level}</div><div className="sub">{coaRes.plan.alt_km} km · Kp max {coaRes.plan.kp_max.toFixed(1)} (G{coaRes.plan.g})</div></div>
+                    <div className="kpi"><div className="stat-l">Density vs quiet</div><div className="stat-v">{((coaRes.plan.density_ratio - 1) * 100).toFixed(0)}%</div><div className="sub">NRLMSIS 2.1, ap {coaRes.plan.ap_eff}</div></div>
+                    <div className="kpi"><div className="stat-l">Altitude lost before raising</div><div className="stat-v">{coaRes.plan.altitude_loss_km.toFixed(1)} km</div><div className="sub">{coaRes.plan.decay_km_day.toFixed(1)} km/day (quiet {coaRes.plan.decay_quiet_km_day.toFixed(1)})</div></div>
+                    <div className="kpi"><div className="stat-l">Unmodeled track error</div><div className="stat-v">{coaRes.plan.track_error_24h_km.toFixed(0)} km</div><div className="sub">after 24 h</div></div>
+                  </div>
+                )}
+              </>
+            )}
             {mode === 'replay' && (
               <>
                 <div className="controls">
@@ -208,7 +288,22 @@ export default function App() {
           </div>
         </section>
         <section className="right">
-          {current ? (
+          {mode === 'coa' ? (
+            <>
+              {coaRes ? <CoaBoard r={coaRes} decisions={ctxDecisions} onDecide={decideCoa} /> : <div className="loading">Building courses of action…</div>}
+              <RecentObjects groups={recent} />
+              <div className="panel">
+                <h3>Decision audit log</h3>
+                <div className="audit">
+                  {log.filter((d) => d.context.startsWith('coa:')).length === 0 && <span className="muted">No COA decisions recorded.</span>}
+                  {log.filter((d) => d.context.startsWith('coa:')).slice(0, 15).map((d, i) => (
+                    <div key={i}><span className="muted">{d.recorded_at ? fmtTime(d.recorded_at) : ''}</span> <b>{d.operator}</b> {d.decision}d <b>{d.mission_id}</b> {d.action} ({d.level}) <span className="muted">{d.context}</span></div>
+                  ))}
+                </div>
+              </div>
+              <SourceHealth noaa={srcs.noaa} launch={srcs.launch} />
+            </>
+          ) : current ? (
             <>
               <div className="overall">
                 <span className="badge" style={{ background: sevColor(current.overall.severity) }}>{current.overall.level}</span>
@@ -222,6 +317,8 @@ export default function App() {
                 <div className="brief">{aiBrief?.text ?? current.brief}</div>
                 <div className="gen">{aiBrief ? `Generator: ${aiBrief.generator}` : 'Generator: rules engine (deterministic)'}</div>
               </div>
+              {mode === 'live' && <Alerts alerts={alerts} />}
+              {mode === 'live' && <SourceHealth noaa={srcs.noaa} launch={srcs.launch} />}
               <div className="panel">
                 <h3>Decision audit log</h3>
                 <div className="audit">

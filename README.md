@@ -31,6 +31,17 @@ cd frontend && npm install && npm run dev   # http://localhost:5173, proxies /ap
 cd backend && ../.venv/bin/python -m pytest -q
 ```
 
+## Launch COAs (new)
+
+The **Launch COAs** tab checks the public launch schedule and recently launched objects against the space weather forecast and proposes courses of action.
+
+- **Inputs:** Launch Library 2 upcoming/recent launches, CelesTrak GP elements (TLE/OMM) for objects launched in the last 30 days (joined to launches by international designator), NOAA 3-day Kp forecast extended with the 27-day outlook (labelled lower confidence).
+- **Model:** for each launch, NRLMSIS 2.1 density at the insertion altitude over the exposure window (default 72 h before orbit raising) at the worst 9-hour ap, scored on 24 h unmodeled along-track error.
+- **COAs:** COA-1 proceed, COA-2 slip to the earliest window at WATCH or below, COA-3 raise insertion altitude, COA-4 proceed with low-drag attitude + early orbit raising. The lowest-risk, lowest-cost feasible COA is marked recommended; every COA can be approved or rejected into the audit log.
+- **Recent objects:** observed decay from each object's TLE mean-motion derivative is scaled by the forecast/now density ratio to flag objects whose element sets will go stale or that are re-entering.
+- **Starlink 2022:** the historical replay is available in the same planner (hindsight: archived Kp used as a perfect forecast).
+- **Assumptions:** insertion altitudes are not published by Launch Library; the app assumes one per orbit class (shown on every COA) and the operator can override altitude, exposure and ballistic coefficient.
+
 ## Mission lines
 
 | Mission | Driver | Model |
@@ -46,6 +57,7 @@ Severity levels: NOMINAL, WATCH, ELEVATED, HIGH, SEVERE.
 
 ## Demo script (3 minutes)
 
+0. **Launch COAs → Starlink Group 4-7.** COA-1 (proceed) is HIGH; the planner recommends raising insertion to ~340 km or slipping ~57 h. Click an upcoming launch to see today's forecast applied to it, and the recently-launched-objects table for TLE-based decay checks.
 1. **Historical replay → Starlink Group 4-7 (Feb 2022).** Press Play. Kp rises on 3 Feb; the 210 km deployment orbit turns HIGH at 09:00Z, 9.2 h before the 18:13Z launch. Today's NOAA alert for that storm was only G1; the tool shows what G1 means for a 210 km orbit.
 2. **Live (NOAA).** Current conditions, forecast peak and lead time, and the risk at the forecast peak. Open **Why?** on a card to see every input and its source.
 3. **What-if.** Drag Kp to 8 and pick an X1 flare: PNT, HF and orbit lines escalate and the brief rewrites itself.
@@ -59,10 +71,15 @@ Severity levels: NOMINAL, WATCH, ELEVATED, HIGH, SEVERE.
 | Historical Kp, ap, F10.7 | GFZ Potsdam (`kp.gfz-potsdam.de`) via `backend/scripts/fetch_archive.py` |
 | Asset orbits | Public TLEs via `backend/scripts/fetch_assets.py` |
 | Thermosphere | NRLMSIS 2.1 through `pymsis` |
+| Launch schedule | Launch Library 2 (`ll.thespacedevs.com`, free tier, cached 1 h) |
+| Recently launched objects | CelesTrak GP `GROUP=last-30-days` |
 
 Live responses are cached in `backend/data/live_cache/`; if NOAA is unreachable (or `OFFLINE=1`) the app serves the cache.
 
 ## API
+
+COA routes: `GET /api/launches`, `GET /api/launches/{id}/coa?alt_km=&exposure_h=&bc=`, `GET /api/coa/replay/{event_id}`, `GET /api/recent-objects`, `GET /api/sources`, `GET /api/alerts`.
+
 
 `GET /api/health`, `/api/assets`, `/api/live`, `/api/events`, `/api/replay/{event}`, `/api/replay/{event}/{i}`, `/api/decisions` · `POST /api/whatif`, `/api/brief`, `/api/decisions`
 
