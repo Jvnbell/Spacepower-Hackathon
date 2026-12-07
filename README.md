@@ -26,8 +26,8 @@ The operator brief is deterministic by default. To enable the optional local Oll
 
 ```bash
 docker compose --profile llm up -d ollama
-docker compose --profile llm exec ollama ollama pull llama3.1:8b
-LLM_BASE_URL=http://ollama:11434/v1 LLM_MODEL=llama3.1:8b docker compose --profile llm up --build -d
+docker compose --profile llm exec ollama ollama pull llama3.2:3b
+LLM_BASE_URL=http://ollama:11434/v1 LLM_MODEL=llama3.2:3b docker compose --profile llm up --build -d
 ```
 
 With `LLM_BASE_URL` set, **Generate brief** uses the configured OpenAI-compatible endpoint. Set `LLM_MODEL` for that endpoint and `LLM_API_KEY` if it requires authentication. If no endpoint is configured, or the endpoint is unreachable or does not answer within `LLM_TIMEOUT_S` (default 180 seconds), the app uses its deterministic brief. `OFFLINE=1` does not disable requests to a configured LLM endpoint.

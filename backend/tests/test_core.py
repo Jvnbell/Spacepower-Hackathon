@@ -147,3 +147,15 @@ def test_tec_summary_and_l1_delay():
 def test_dst_class():
     from app.impacts import dst_class
     assert dst_class(-10) == "quiet" and dst_class(-120) == "intense storm" and dst_class(-300) == "super storm"
+
+
+def test_llm_facts_only_active_missions_without_sources():
+    from app.brief import llm_facts
+    a = {"env": {}, "scales": {}, "overall": {}, "missions": [
+        {"mission": "PNT", "level": "NOMINAL", "severity": 0, "impact": "", "action": "", "inputs": []},
+        {"mission": "HF", "level": "WATCH", "severity": 1, "impact": "x", "action": "y",
+         "inputs": [{"name": "Kp", "value": 5, "unit": "", "source": "NOAA"}]},
+    ]}
+    f = llm_facts(a)
+    assert [m["mission"] for m in f["missions"]] == ["HF"]
+    assert f["missions"][0]["inputs"] == [{"name": "Kp", "value": 5, "unit": ""}]
