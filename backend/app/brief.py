@@ -47,7 +47,7 @@ def llm_brief(a: dict, outlook: dict | None = None) -> dict:
             json={"model": os.environ.get("LLM_MODEL", "llama3.1"), "temperature": 0.1,
                   "messages": [{"role": "system", "content": SYSTEM_PROMPT},
                                {"role": "user", "content": json.dumps(facts, default=str)}]},
-            timeout=60,
+            timeout=float(os.environ.get("LLM_TIMEOUT_S", "180")),
         )
         r.raise_for_status()
         return {"text": r.json()["choices"][0]["message"]["content"], "generator": os.environ.get("LLM_MODEL", "llm")}
