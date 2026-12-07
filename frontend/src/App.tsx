@@ -96,7 +96,9 @@ export default function App() {
     const key = `${tl.id}/${index}`
     const hit = stepCache.current.get(key)
     if (hit) { setStep(hit); return }
-    api.replayStep(tl.id, index).then((a) => { stepCache.current.set(key, a); setStep(a) }).catch(() => {})
+    let stale = false
+    api.replayStep(tl.id, index).then((a) => { stepCache.current.set(key, a); if (!stale) setStep(a) }).catch(() => {})
+    return () => { stale = true }
   }, [tl, index])
 
   useEffect(() => {

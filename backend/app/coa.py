@@ -295,4 +295,4 @@ def recent_object_risks() -> list[dict]:
                 "observed_decay_km_day": o["observed_decay_km_day"], "predicted_decay_km_day": round(pred, 3),
                 "track_error_24h_km": round(err, 1), "confidence": w["confidence"]})
         out.append(row)
-    return sorted(out, key=lambda r: (-r["severity"], r["launch"]["net"] or ""), reverse=False)
+    return sorted(out, key=lambda r: (-r["severity"], r["launch"]["net"] or ""))
