@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { ChevronDown, HelpCircle } from "lucide-react";
 import type { Impact, Period } from "@workspace/api-client-react";
+import { DecisionControl, type DecisionCtx } from "@/components/decisions";
+import { DragProfile } from "@/components/drag-profile";
 import { fmtNum, fmtUtc, scaleSev, SEV_HEX, SEV_LABEL } from "@/lib/sw";
 
-function ImpactRow({ impact, i }: { impact: Impact; i: number }) {
+function ImpactRow({ impact, i, drag, ctx }: { impact: Impact; i: number; drag: Period["drag"]; ctx: DecisionCtx }) {
   const [open, setOpen] = useState(false);
   const c = SEV_HEX[impact.severity];
   return (
@@ -33,6 +35,12 @@ function ImpactRow({ impact, i }: { impact: Impact; i: number }) {
           <div className={`grid transition-all duration-300 ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
             <p className="overflow-hidden text-[12px] text-muted-foreground leading-snug pt-1">{impact.why}</p>
           </div>
+          {impact.id === "drag" && (
+            <div className="mt-2">
+              <DragProfile drag={drag} compact />
+            </div>
+          )}
+          <DecisionControl impact={impact} ctx={ctx} />
         </div>
       </div>
     </div>
@@ -48,11 +56,18 @@ function Stat({ k, v, sev }: { k: string; v: string; sev?: string }) {
   );
 }
 
-export function ImpactPanel({ period }: { period: Period | null }) {
+const KIND: Record<string, { label: string; cls: string }> = {
+  forecast: { label: "Forecast", cls: "border border-accent/50 text-accent" },
+  outlook: { label: "Outlook", cls: "border border-dashed border-primary/60 text-primary" },
+  replay: { label: "Replay · hindsight", cls: "border border-dashed border-primary/60 text-primary" },
+  whatif: { label: "What-if · not a forecast", cls: "border border-dashed border-[#f9d23c]/60 text-[#f9d23c]" },
+};
+
+export function ImpactPanel({ period, ctx, emptyText }: { period: Period | null; ctx: Omit<DecisionCtx, "periodTime">; emptyText?: string }) {
   if (!period) {
     return (
       <section className="panel p-5 text-sm text-muted-foreground" data-testid="panel-impacts-empty">
-        Select a forecast period to see mission impacts. If none are listed, the NOAA forecast feed is currently unavailable.
+        {emptyText ?? "Select a forecast period to see mission impacts. If none are listed, the NOAA forecast feed is currently unavailable."}
       </section>
     );
   }
@@ -64,12 +79,12 @@ export function ImpactPanel({ period }: { period: Period | null }) {
         <div>
           <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Selected period impacts</div>
           <div className="font-display text-lg font-bold leading-tight">
-            Day {period.day} · <span className="font-mono text-base">{fmtUtc(period.time)}</span>
+            {period.kind === "whatif" ? "Scenario" : `Day ${period.day}`} · <span className="font-mono text-base">{fmtUtc(period.time)}</span>
           </div>
         </div>
         <div className="ml-auto text-right">
-          <span className={`text-[10px] uppercase px-2 py-0.5 rounded ${period.kind === "outlook" ? "border border-dashed border-primary/60 text-primary" : "border border-accent/50 text-accent"}`} data-testid="badge-confidence">
-            {period.kind === "outlook" ? "Outlook" : "Forecast"} · {period.confidence}
+          <span className={`text-[10px] uppercase px-2 py-0.5 rounded ${KIND[period.kind]?.cls ?? KIND.forecast.cls}`} data-testid="badge-confidence">
+            {KIND[period.kind]?.label ?? period.kind} · {period.confidence}
           </span>
         </div>
       </div>
@@ -90,7 +105,7 @@ export function ImpactPanel({ period }: { period: Period | null }) {
         {period.impacts.length === 0 ? (
           <div className="text-sm text-muted-foreground sev-stripes rounded p-4">No impact assessments returned for this period. Treat as unknown, not nominal.</div>
         ) : (
-          period.impacts.map((im, i) => <ImpactRow key={`${period.time}-${im.id}`} impact={im} i={i} />)
+          period.impacts.map((im, i) => <ImpactRow key={`${period.time}-${im.id}`} impact={im} i={i} drag={period.drag} ctx={{ ...ctx, periodTime: period.time }} />)
         )}
       </div>
     </section>

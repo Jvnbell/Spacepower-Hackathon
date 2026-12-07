@@ -14,3 +14,5 @@ Days 1–3 use NOAA short-term forecasts; days 4–10 use the 27-day outlook and
 **Why:** The product translates space weather into mission meaning without claiming operational or mission-specific predictive authority.
 
 **How to apply:** Never turn probabilities into deterministic R/S levels or present a short-term OVATION snapshot as a ten-day aurora forecast.
+
+**Extension (2026-12-07):** Non-weather public datasets listed in the hackathon catalog (CelesTrak orbit elements, CelesTrak SW-All.csv history) are allowed for satellites and historical replay. The user asked to make this app better than the competing `devin` branch (Python/Cesium app with drag physics, launch COAs, replay, what-if, audit log).

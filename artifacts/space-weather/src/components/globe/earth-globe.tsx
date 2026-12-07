@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Line, OrbitControls, Stars, useTexture } from "@react-three/drei";
+import { Billboard, Line, OrbitControls, Stars, useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { latLonToVec, SEV_HEX, type Sev } from "@/lib/sw";
 
@@ -10,6 +10,16 @@ export interface Layers {
   polar: boolean;
   markers: boolean;
   orbits: boolean;
+  sats: boolean;
+  tec: boolean;
+}
+
+export interface GlobeSat {
+  id: string;
+  color: string;
+  synthetic: boolean;
+  selected: boolean;
+  pos: [number, number, number];
 }
 
 export interface GlobeCommand {
@@ -29,6 +39,12 @@ export interface GlobeProps {
   orbitSev: { leo: Sev; meo: Sev; geo: Sev };
   autoRotate: boolean;
   command: GlobeCommand | null;
+  sats: GlobeSat[];
+  track: [number, number, number][] | null;
+  trackColor: string;
+  onSelectSat: (id: string) => void;
+  tec: number[][] | null;
+  tecMax: number;
 }
 
 const BASE = import.meta.env.BASE_URL;
@@ -167,6 +183,62 @@ function AuroraPoints({ coords }: { coords: number[][] }) {
   );
 }
 
+function TecPoints({ grid, max }: { grid: number[][]; max: number }) {
+  const sprite = useMemo(glowSprite, []);
+  const geo = useMemo(() => {
+    const pos: number[] = [];
+    const col: number[] = [];
+    const c = new THREE.Color();
+    for (const t of grid) {
+      if (t.length < 3) continue;
+      const [lonRaw, lat, v] = t;
+      const lon = lonRaw > 180 ? lonRaw - 360 : lonRaw;
+      const k = Math.min(Math.max(v / Math.max(max, 1), 0), 1);
+      if (k < 0.08) continue;
+      pos.push(...latLonToVec(lat, lon, 1.01));
+      c.setHSL(0.6 - k * 0.6, 0.85, 0.35 + k * 0.2);
+      const s = 0.18 + k * 0.6;
+      col.push(c.r * s, c.g * s, c.b * s);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  }, [grid, max]);
+  return (
+    <points geometry={geo}>
+      <pointsMaterial size={0.11} map={sprite} vertexColors transparent depthWrite={false} blending={THREE.AdditiveBlending} sizeAttenuation />
+    </points>
+  );
+}
+
+function SatMarker({ s, onSelect }: { s: GlobeSat; onSelect: (id: string) => void }) {
+  const r = s.selected ? 0.022 : 0.012;
+  return (
+    <group position={s.pos}>
+      <mesh
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(s.id);
+        }}
+        onPointerOver={() => (document.body.style.cursor = "pointer")}
+        onPointerOut={() => (document.body.style.cursor = "")}
+      >
+        {s.synthetic ? <octahedronGeometry args={[r * 1.6]} /> : <sphereGeometry args={[r, 10, 10]} />}
+        <meshBasicMaterial color={s.color} wireframe={s.synthetic} />
+      </mesh>
+      {s.selected && (
+        <Billboard>
+          <mesh>
+            <ringGeometry args={[0.04, 0.047, 40]} />
+            <meshBasicMaterial color="#e8eefc" transparent opacity={0.9} side={THREE.DoubleSide} />
+          </mesh>
+        </Billboard>
+      )}
+    </group>
+  );
+}
+
 function latRing(lat: number, r = 1.012): [number, number, number][] {
   const pts: [number, number, number][] = [];
   for (let lon = -180; lon <= 180; lon += 4) pts.push(latLonToVec(lat, lon, r));
@@ -262,6 +334,9 @@ export default function EarthGlobe(p: GlobeProps) {
           <LatMarkers lats={[72, -72]} color={SEV_HEX[p.dragSev]} />
         </>
       )}
+      {p.layers.tec && p.tec && <TecPoints grid={p.tec} max={p.tecMax} />}
+      {p.layers.sats && p.sats.map((s) => <SatMarker key={s.id} s={s} onSelect={p.onSelectSat} />)}
+      {p.layers.sats && p.track && p.track.length > 1 && <Line points={p.track} color={p.trackColor} lineWidth={1.3} transparent opacity={0.75} />}
       {p.layers.orbits && (
         <>
           <OrbitRing radius={1.14} incl={51.6} node={20} color={SEV_HEX[p.orbitSev.leo]} speed={0.6} />

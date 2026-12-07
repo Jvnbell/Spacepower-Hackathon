@@ -47,12 +47,22 @@ export interface Impact {
   why: string;
 }
 
+export interface DragRef {
+  altitudeKm: number;
+  densityRatio: number;
+  alongTrackKm24h: number;
+  decayKmPerDay: number;
+  level: number;
+}
+
 export type PeriodKind = typeof PeriodKind[keyof typeof PeriodKind];
 
 
 export const PeriodKind = {
   forecast: 'forecast',
   outlook: 'outlook',
+  replay: 'replay',
+  whatif: 'whatif',
 } as const;
 
 export interface Period {
@@ -71,8 +81,17 @@ export interface Period {
   r: number | null;
   /** @nullable */
   ap: number | null;
-  /** @nullable */
+  /**
+     * F10.7 solar radio flux used for the period
+     * @nullable
+     */
   radioFlux: number | null;
+  /**
+     * Average F10.7 used as the 81-day mean
+     * @nullable
+     */
+  f81: number | null;
+  drag: DragRef[];
   /** @nullable */
   radiationProbability: number | null;
   /** @nullable */
@@ -94,9 +113,243 @@ export interface Conditions {
   /** @nullable */
   bz: number | null;
   /** @nullable */
+  density: number | null;
+  /** @nullable */
   flareClass: string | null;
   /** @nullable */
   time: string | null;
+  /** @nullable */
+  dst: number | null;
+  /** @nullable */
+  dstMin24h: number | null;
+  /** @nullable */
+  f107: number | null;
+  /** @nullable */
+  protonFlux10MeV: number | null;
+  /** @nullable */
+  electronFlux2MeV: number | null;
+}
+
+export interface Tec {
+  /** @nullable */
+  time: string | null;
+  peakTecu: number;
+  peakLat: number;
+  peakLon: number;
+  medianTecu: number;
+  l1DelayM: number;
+  /** Downsampled GloTEC longitude, latitude, TECU triples */
+  grid: number[][];
+}
+
+export type ExposureSeverityItem = typeof ExposureSeverityItem[keyof typeof ExposureSeverityItem];
+
+
+export const ExposureSeverityItem = {
+  green: 'green',
+  yellow: 'yellow',
+  orange: 'orange',
+  red: 'red',
+  unknown: 'unknown',
+} as const;
+
+export interface Exposure {
+  satId: string;
+  driver: string;
+  severity: ExposureSeverityItem[];
+  densityRatio: (number | null)[];
+  alongTrackKm24h: (number | null)[];
+}
+
+export type SatelliteRegime = typeof SatelliteRegime[keyof typeof SatelliteRegime];
+
+
+export const SatelliteRegime = {
+  LEO: 'LEO',
+  MEO: 'MEO',
+  GEO: 'GEO',
+  HEO: 'HEO',
+} as const;
+
+export type SatelliteOmm = {[key: string]: string | number};
+
+export interface Satellite {
+  id: string;
+  name: string;
+  group: string;
+  regime: SatelliteRegime;
+  perigeeKm: number;
+  apogeeKm: number;
+  inclination: number;
+  synthetic: boolean;
+  omm: SatelliteOmm;
+}
+
+export interface SatelliteCatalog {
+  satellites: Satellite[];
+  sources: Source[];
+}
+
+export interface Marker {
+  time: string;
+  label: string;
+}
+
+export interface ReplayEvent {
+  id: string;
+  name: string;
+  start: string;
+  days: number;
+  summary: string;
+  marker: Marker | null;
+}
+
+export type ReplayCatalogRange = {
+  /** @nullable */
+  start: string | null;
+  /** @nullable */
+  end: string | null;
+  maxDays: number;
+};
+
+export interface ReplayCatalog {
+  events: ReplayEvent[];
+  range: ReplayCatalogRange;
+}
+
+export interface ReplayFlag {
+  time: string;
+  /** @nullable */
+  leadHours: number | null;
+  /** @nullable */
+  g: number | null;
+}
+
+export type ReplaySource = {
+  url: string;
+  /** @nullable */
+  fetchedAt: string | null;
+  stale: boolean;
+};
+
+export interface Replay {
+  id: string;
+  name: string;
+  summary: string;
+  start: string;
+  days: number;
+  marker: Marker | null;
+  finding: string;
+  flag: ReplayFlag | null;
+  periods: Period[];
+  /** Extra synthetic satellites for this scenario (e.g. a historical deployment orbit) */
+  satellites: Satellite[];
+  exposure: Exposure[];
+  source: ReplaySource;
+  limitations: string;
+}
+
+export interface WhatIfInput {
+  /**
+     * @minimum 0
+     * @maximum 9
+     */
+  kp: number;
+  /**
+     * @minimum 60
+     * @maximum 350
+     */
+  f107: number;
+  /**
+     * @minimum 0
+     * @maximum 5
+     */
+  r: number;
+  /**
+     * @minimum 0
+     * @maximum 5
+     */
+  s: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  electronFlux?: number | null;
+}
+
+export interface WhatIf {
+  period: Period;
+  exposure: Exposure[];
+}
+
+export type DecisionInputMode = typeof DecisionInputMode[keyof typeof DecisionInputMode];
+
+
+export const DecisionInputMode = {
+  live: 'live',
+  replay: 'replay',
+  whatif: 'whatif',
+} as const;
+
+export type DecisionInputSeverity = typeof DecisionInputSeverity[keyof typeof DecisionInputSeverity];
+
+
+export const DecisionInputSeverity = {
+  green: 'green',
+  yellow: 'yellow',
+  orange: 'orange',
+  red: 'red',
+  unknown: 'unknown',
+} as const;
+
+export type DecisionInputDecision = typeof DecisionInputDecision[keyof typeof DecisionInputDecision];
+
+
+export const DecisionInputDecision = {
+  approve: 'approve',
+  reject: 'reject',
+} as const;
+
+export interface DecisionInput {
+  mode: DecisionInputMode;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  scenario: string;
+  periodTime: string;
+  impactId: string;
+  impactName: string;
+  severity: DecisionInputSeverity;
+  /** @maxLength 2000 */
+  recommendation: string;
+  decision: DecisionInputDecision;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  operator: string;
+  /** @maxLength 500 */
+  note?: string;
+}
+
+export interface Decision {
+  id: number;
+  createdAt: string;
+  mode: string;
+  scenario: string;
+  periodTime: string;
+  impactId: string;
+  impactName: string;
+  severity: string;
+  recommendation: string;
+  decision: string;
+  operator: string;
+  note: string;
+}
+
+export interface ErrorResponse {
+  error: string;
 }
 
 export interface Alert {
@@ -119,6 +372,8 @@ export interface SpaceWeather {
   periods: Period[];
   alerts: Alert[];
   aurora: Aurora;
+  tec: Tec | null;
+  exposure: Exposure[];
   sources: Source[];
   disclaimer: string;
   scalesUrl: string;
@@ -127,4 +382,10 @@ export interface SpaceWeather {
 export interface HealthStatus {
   status: string;
 }
+
+export type GetReplayParams = {
+event?: string;
+start?: string;
+days?: number;
+};
 

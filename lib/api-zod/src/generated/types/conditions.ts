@@ -20,7 +20,19 @@ export interface Conditions {
   /** @nullable */
   bz: number | null;
   /** @nullable */
+  density: number | null;
+  /** @nullable */
   flareClass: string | null;
   /** @nullable */
   time: string | null;
+  /** @nullable */
+  dst: number | null;
+  /** @nullable */
+  dstMin24h: number | null;
+  /** @nullable */
+  f107: number | null;
+  /** @nullable */
+  protonFlux10MeV: number | null;
+  /** @nullable */
+  electronFlux2MeV: number | null;
 }

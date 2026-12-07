@@ -6,27 +6,40 @@
  * OpenAPI spec version: 0.1.0
  */
 import {
+  useMutation,
   useQuery
 } from '@tanstack/react-query';
 import type {
   DataTag,
   DefinedInitialDataOptions,
   DefinedUseQueryResult,
+  MutationFunction,
   QueryClient,
   QueryFunction,
   QueryKey,
   UndefinedInitialDataOptions,
+  UseMutationOptions,
+  UseMutationResult,
   UseQueryOptions,
   UseQueryResult
 } from '@tanstack/react-query';
 
 import type {
+  Decision,
+  DecisionInput,
+  ErrorResponse,
+  GetReplayParams,
   HealthStatus,
-  SpaceWeather
+  Replay,
+  ReplayCatalog,
+  SatelliteCatalog,
+  SpaceWeather,
+  WhatIf,
+  WhatIfInput
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
-import type { ErrorType } from '../custom-fetch';
+import type { ErrorType , BodyType } from '../custom-fetch';
 
 type AwaitedInput<T> = PromiseLike<T> | T;
 
@@ -152,6 +165,593 @@ export function useGetSpaceWeather<TData = Awaited<ReturnType<typeof getSpaceWea
 
 
 
+
+export const getGetSatellitesUrl = () => {
+
+
+
+
+  return `/api/satellites`
+}
+
+/**
+ * @summary Sample fleet of public CelesTrak element sets for SGP4 propagation
+ */
+export const getSatellites = async ( options?: Parameters<typeof customFetch>[1]): Promise<SatelliteCatalog> => {
+
+  return customFetch<SatelliteCatalog>(getGetSatellitesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSatellitesQueryKey = () => {
+    return [
+    `/api/satellites`
+    ] as const;
+    }
+
+
+export const getGetSatellitesQueryOptions = <TData = Awaited<ReturnType<typeof getSatellites>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSatellites>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSatellitesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSatellites>>> = ({ signal }) => getSatellites({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSatellites>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSatellitesQueryResult = NonNullable<Awaited<ReturnType<typeof getSatellites>>>
+export type GetSatellitesQueryError = ErrorType<unknown>
+
+
+export function useGetSatellites<TData = Awaited<ReturnType<typeof getSatellites>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSatellites>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSatellites>>,
+          TError,
+          Awaited<ReturnType<typeof getSatellites>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSatellites<TData = Awaited<ReturnType<typeof getSatellites>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSatellites>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSatellites>>,
+          TError,
+          Awaited<ReturnType<typeof getSatellites>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetSatellites<TData = Awaited<ReturnType<typeof getSatellites>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSatellites>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Sample fleet of public CelesTrak element sets for SGP4 propagation
+ */
+
+export function useGetSatellites<TData = Awaited<ReturnType<typeof getSatellites>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSatellites>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSatellitesQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListReplayEventsUrl = () => {
+
+
+
+
+  return `/api/replay/events`
+}
+
+/**
+ * @summary Curated historical storms and archive coverage
+ */
+export const listReplayEvents = async ( options?: Parameters<typeof customFetch>[1]): Promise<ReplayCatalog> => {
+
+  return customFetch<ReplayCatalog>(getListReplayEventsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListReplayEventsQueryKey = () => {
+    return [
+    `/api/replay/events`
+    ] as const;
+    }
+
+
+export const getListReplayEventsQueryOptions = <TData = Awaited<ReturnType<typeof listReplayEvents>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReplayEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListReplayEventsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listReplayEvents>>> = ({ signal }) => listReplayEvents({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listReplayEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListReplayEventsQueryResult = NonNullable<Awaited<ReturnType<typeof listReplayEvents>>>
+export type ListReplayEventsQueryError = ErrorType<unknown>
+
+
+export function useListReplayEvents<TData = Awaited<ReturnType<typeof listReplayEvents>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReplayEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listReplayEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listReplayEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListReplayEvents<TData = Awaited<ReturnType<typeof listReplayEvents>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReplayEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listReplayEvents>>,
+          TError,
+          Awaited<ReturnType<typeof listReplayEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListReplayEvents<TData = Awaited<ReturnType<typeof listReplayEvents>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReplayEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Curated historical storms and archive coverage
+ */
+
+export function useListReplayEvents<TData = Awaited<ReturnType<typeof listReplayEvents>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listReplayEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListReplayEventsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetReplayUrl = (params?: GetReplayParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/replay?${stringifiedParams}` : `/api/replay`
+}
+
+/**
+ * @summary Replay a curated event or a custom archive window through the mission rules
+ */
+export const getReplay = async (params?: GetReplayParams, options?: Parameters<typeof customFetch>[1]): Promise<Replay> => {
+
+  return customFetch<Replay>(getGetReplayUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReplayQueryKey = (params?: GetReplayParams,) => {
+    return [
+    `/api/replay`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetReplayQueryOptions = <TData = Awaited<ReturnType<typeof getReplay>>, TError = ErrorType<ErrorResponse>>(params?: GetReplayParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReplay>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReplayQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReplay>>> = ({ signal }) => getReplay(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReplay>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReplayQueryResult = NonNullable<Awaited<ReturnType<typeof getReplay>>>
+export type GetReplayQueryError = ErrorType<ErrorResponse>
+
+
+export function useGetReplay<TData = Awaited<ReturnType<typeof getReplay>>, TError = ErrorType<ErrorResponse>>(
+ params: undefined |  GetReplayParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReplay>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReplay>>,
+          TError,
+          Awaited<ReturnType<typeof getReplay>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetReplay<TData = Awaited<ReturnType<typeof getReplay>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetReplayParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReplay>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReplay>>,
+          TError,
+          Awaited<ReturnType<typeof getReplay>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetReplay<TData = Awaited<ReturnType<typeof getReplay>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetReplayParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReplay>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Replay a curated event or a custom archive window through the mission rules
+ */
+
+export function useGetReplay<TData = Awaited<ReturnType<typeof getReplay>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetReplayParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReplay>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReplayQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRunWhatIfUrl = () => {
+
+
+
+
+  return `/api/whatif`
+}
+
+/**
+ * @summary Assess operator-entered conditions with the same rules and drag model
+ */
+export const runWhatIf = async (whatIfInput: WhatIfInput, options?: Parameters<typeof customFetch>[1]): Promise<WhatIf> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<WhatIf>(getRunWhatIfUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(whatIfInput)
+  }
+);}
+
+
+
+
+
+export const getRunWhatIfMutationKey = () => ['runWhatIf'] as const;
+
+export const getRunWhatIfMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runWhatIf>>, TError,RunWhatIfMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runWhatIf>>, TError,RunWhatIfMutationVariables, TContext> => {
+
+const mutationKey = getRunWhatIfMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runWhatIf>>, RunWhatIfMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  runWhatIf(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunWhatIfMutationResult = NonNullable<Awaited<ReturnType<typeof runWhatIf>>>
+    export type RunWhatIfMutationBody = BodyType<WhatIfInput>
+    export type RunWhatIfMutationError = ErrorType<unknown>
+    export type RunWhatIfMutationVariables = {data: BodyType<WhatIfInput>}
+
+    /**
+ * @summary Assess operator-entered conditions with the same rules and drag model
+ */
+export const useRunWhatIf = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runWhatIf>>, TError,RunWhatIfMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof runWhatIf>>,
+        TError,
+        RunWhatIfMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRunWhatIfMutationOptions(options), queryClient);
+    }
+
+export const getListDecisionsUrl = () => {
+
+
+
+
+  return `/api/decisions`
+}
+
+/**
+ * @summary Recent operator decisions (append-only audit log)
+ */
+export const listDecisions = async ( options?: Parameters<typeof customFetch>[1]): Promise<Decision[]> => {
+
+  return customFetch<Decision[]>(getListDecisionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListDecisionsQueryKey = () => {
+    return [
+    `/api/decisions`
+    ] as const;
+    }
+
+
+export const getListDecisionsQueryOptions = <TData = Awaited<ReturnType<typeof listDecisions>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDecisionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDecisions>>> = ({ signal }) => listDecisions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDecisions>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDecisionsQueryResult = NonNullable<Awaited<ReturnType<typeof listDecisions>>>
+export type ListDecisionsQueryError = ErrorType<unknown>
+
+
+export function useListDecisions<TData = Awaited<ReturnType<typeof listDecisions>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisions>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDecisions>>,
+          TError,
+          Awaited<ReturnType<typeof listDecisions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDecisions<TData = Awaited<ReturnType<typeof listDecisions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisions>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDecisions>>,
+          TError,
+          Awaited<ReturnType<typeof listDecisions>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDecisions<TData = Awaited<ReturnType<typeof listDecisions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Recent operator decisions (append-only audit log)
+ */
+
+export function useListDecisions<TData = Awaited<ReturnType<typeof listDecisions>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisions>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDecisionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateDecisionUrl = () => {
+
+
+
+
+  return `/api/decisions`
+}
+
+/**
+ * @summary Record an operator approve/reject decision
+ */
+export const createDecision = async (decisionInput: DecisionInput, options?: Parameters<typeof customFetch>[1]): Promise<Decision> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Decision>(getCreateDecisionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionInput)
+  }
+);}
+
+
+
+
+
+export const getCreateDecisionMutationKey = () => ['createDecision'] as const;
+
+export const getCreateDecisionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDecision>>, TError,CreateDecisionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createDecision>>, TError,CreateDecisionMutationVariables, TContext> => {
+
+const mutationKey = getCreateDecisionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDecision>>, CreateDecisionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createDecision(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDecisionMutationResult = NonNullable<Awaited<ReturnType<typeof createDecision>>>
+    export type CreateDecisionMutationBody = BodyType<DecisionInput>
+    export type CreateDecisionMutationError = ErrorType<unknown>
+    export type CreateDecisionMutationVariables = {data: BodyType<DecisionInput>}
+
+    /**
+ * @summary Record an operator approve/reject decision
+ */
+export const useCreateDecision = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDecision>>, TError,CreateDecisionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createDecision>>,
+        TError,
+        CreateDecisionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDecisionMutationOptions(options), queryClient);
+    }
 
 export const getHealthCheckUrl = () => {
 

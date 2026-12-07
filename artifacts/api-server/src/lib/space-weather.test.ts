@@ -4,6 +4,65 @@ import { gFromKp, missionImpacts } from "./mission-impacts";
 import { numeric, records, parseOutlook } from "./noaa";
 import { spaceWeatherSnapshot } from "./space-weather";
 import { GetSpaceWeatherResponse } from "@workspace/api-zod";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { assessDrag, densityAt, exosphericTemperature, kpToAp, apToKp, dragLevel } from "./thermosphere";
+import { parseHistory } from "./history";
+import { parseGp, orbitFromMeanMotion, regimeOf } from "./satellites";
+import { summarizeTec, activeRecords } from "./noaa";
+
+process.env.SW_CACHE_DIR = mkdtempSync(join(tmpdir(), "sw-test-"));
+
+test("thermosphere density is physical and rises with storms, most at higher altitude", () => {
+  const t = exosphericTemperature({f107:150,f81:150,kp:2});
+  const rho400 = densityAt(400,t);
+  assert.ok(rho400 > 5e-13 && rho400 < 1e-11, `400 km density ${rho400}`);
+  assert.ok(densityAt(250,t) > densityAt(400,t));
+  const quiet = assessDrag(400,{f107:150,f81:150,kp:2});
+  const storm = assessDrag(400,{f107:150,f81:150,kp:7});
+  assert.ok(Math.abs(quiet.densityRatio-1) < 1e-9);
+  assert.ok(storm.densityRatio > 1.8);
+  assert.ok(assessDrag(550,{f107:150,f81:150,kp:7}).densityRatio > storm.densityRatio);
+  assert.ok(storm.alongTrackKm24h > 0);
+  assert.equal(dragLevel(quiet,400),0);
+  assert.equal(dragLevel(assessDrag(210,{f107:130,f81:110,kp:5.3},0.02),210),2);
+  assert.ok(Math.abs(kpToAp(5)-48) < 1e-9);
+  assert.ok(Math.abs(apToKp(48)-5) < 1e-9);
+});
+
+test("history parser keeps observed rows only and scales Kp", () => {
+  const csv = "DATE,BSRN,ND,KP1,KP2,KP3,KP4,KP5,KP6,KP7,KP8,KP_SUM,AP1,AP2,AP3,AP4,AP5,AP6,AP7,AP8,AP_AVG,CP,C9,ISN,F10.7_OBS,F10.7_ADJ,F10.7_DATA_TYPE,F10.7_OBS_CENTER81,F10.7_OBS_LAST81,F10.7_ADJ_CENTER81,F10.7_ADJ_LAST81\n" +
+    "2022-02-03,2571,3,20,43,50,53,40,30,30,27,293,7,32,48,56,27,15,15,12,26,1.2,6,80,126.5,122.9,OBS,109.1,100.6,106.3,97.6\n" +
+    "2099-01-01,0,0,20,20,20,20,20,20,20,20,160,7,7,7,7,7,7,7,7,7,0,0,0,100,100,PRD,100,100,100,100";
+  const rows = parseHistory(csv);
+  const d = rows.get("2022-02-03")!;
+  assert.deepEqual(d.kp.slice(0,4),[2,4.3,5,5.3]);
+  assert.equal(d.ap[3],56);
+  assert.equal(d.f107,126.5);
+  assert.equal(d.f81,100.6);
+  assert.equal(d.observed,true);
+  assert.equal(rows.get("2099-01-01")!.observed,false);
+});
+
+test("CelesTrak GP parsing, orbit regimes, TEC summary and active solar wind source", () => {
+  const iss = orbitFromMeanMotion(15.5,0.0005);
+  assert.ok(iss.perigeeKm > 380 && iss.perigeeKm < 440);
+  assert.equal(regimeOf(35780,35790),"GEO");
+  assert.equal(regimeOf(20100,20300),"MEO");
+  const sats = parseGp(JSON.stringify([{OBJECT_NAME:"ISS",NORAD_CAT_ID:25544,EPOCH:"2026-12-07T00:00:00",MEAN_MOTION:15.5,ECCENTRICITY:0.0005,INCLINATION:51.6},{OBJECT_NAME:"BAD"}]),"Stations",10);
+  assert.equal(sats.length,1);
+  assert.equal(sats[0]!.regime,"LEO");
+  assert.deepEqual(parseGp("not json","x",5),[]);
+  const tec = summarizeTec({time_tag:"2026-12-07T18:45:00Z",features:[
+    {geometry:{coordinates:[0,0]},properties:{tec:10}},{geometry:{coordinates:[5,0]},properties:{tec:50}},{geometry:{coordinates:[10,0]},properties:{tec:20}}]})!;
+  assert.equal(tec.peakTecu,50);
+  assert.equal(tec.peakLon,5);
+  assert.equal(tec.medianTecu,20);
+  assert.ok(Math.abs(tec.l1DelayM-8.12) < 0.01);
+  assert.equal(summarizeTec({features:[]}),null);
+  assert.equal(activeRecords([{active:false,s:1},{active:true,s:2}])[0]!.s,2);
+});
 
 test("NOAA G scale boundaries and unknown risks stay explicit", () => {
   for (const [kp,g] of [[0,0],[4.99,0],[5,1],[5.67,1],[6,2],[7,3],[8,4],[8.67,4],[9,5]]) {
@@ -41,7 +100,9 @@ test("snapshot delivers all ten UTC days, failure isolation, source health and c
     calls++;
     const path = String(input);
     let body: unknown;
-    if (path.includes("plasma") || path.includes("/mag-")) return new Response("",{status:404});
+    if (path.includes("celestrak") || path.includes("rtsw_mag") || path.includes("kyoto") || path.includes("f107") || path.includes("protons") || path.includes("glotec")) return new Response("",{status:404});
+    if (path.includes("rtsw_wind")) body = [{time_tag:now.toISOString().slice(0,19),active:false,source:"ACE",proton_speed:999,proton_density:1},{time_tag:now.toISOString().slice(0,19),active:true,source:"SOLAR1",proton_speed:450,proton_density:5}];
+    else if (path.includes("electrons")) body = [{time_tag:now.toISOString(),energy:">=2 MeV",flux:1500}];
     if (path.includes("k-index-forecast")) body = [{time_tag:slot,kp:6,observed:"predicted"}];
     else if (path.includes("k-index.json")) body = [{time_tag:now.toISOString(),Kp:5}];
     else if (path.includes("noaa-scales")) body = {
@@ -67,14 +128,20 @@ test("snapshot delivers all ten UTC days, failure isolation, source health and c
     const result = GetSpaceWeatherResponse.parse(await spaceWeatherSnapshot());
     assert.equal(result.periods.length,31);
     assert.equal(new Set(result.periods.map(p=>p.day)).size,10);
-    assert.equal(result.current.windSpeed,null);
+    assert.equal(result.current.windSpeed,450,"active SOLAR1 record wins over inactive ACE");
     assert.equal(result.current.bz,null);
+    assert.equal(result.current.dst,null);
+    assert.equal(result.current.electronFlux2MeV,1500);
+    assert.equal(result.tec,null);
     assert.equal(result.current.flareClass,"C5.0");
-    assert.equal(result.sources.filter(s=>s.status==="unavailable").length,2);
+    assert.equal(result.sources.filter(s=>s.status==="unavailable").length,9,"5 NOAA feeds + 4 CelesTrak groups");
+    assert.equal(result.exposure.length,0);
     assert.equal(result.alerts.length,1);
     assert.equal(result.aurora.coordinates.length,1);
     const selected = result.periods.find(p=>p.time===slot)!;
     assert.equal(selected.kp,6);
+    assert.equal(selected.drag.length,3,"F10.7 from the outlook drives the drag profile");
+    assert.equal(selected.impacts.find(i=>i.id==="charging")!.severity !== "green",true);
     assert.equal(selected.g,2);
     assert.equal(selected.s,0);
     const missing = result.periods.find(p=>p.day===2)!;
@@ -88,8 +155,9 @@ test("snapshot delivers all ten UTC days, failure isolation, source health and c
     assert.equal(day4.s,null);
     assert.equal(day4.r,null);
     assert.ok(day4.confidence.includes("LOWER CONFIDENCE"));
-    assert.equal(calls,9);
+    const first = calls;
+    assert.ok(first >= 18, `expected all feeds to be requested, got ${first}`);
     await spaceWeatherSnapshot();
-    assert.equal(calls,9,"all feeds including failures are cached to avoid retry floods");
+    assert.equal(calls,first,"all feeds including failures are cached to avoid retry floods");
   } finally {globalThis.fetch = oldFetch;}
 });

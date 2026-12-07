@@ -1,15 +1,24 @@
-import { getNoaaFeeds, records, numeric, timestamp, obj, latest, parseOutlook } from "./noaa";
-import { gFromKp, missionImpacts } from "./mission-impacts";
+import { getNoaaFeeds, records, numeric, timestamp, obj, latest, parseOutlook, activeRecords, type TecSummary } from "./noaa";
+import { gFromKp, missionImpacts, dragProfile } from "./mission-impacts";
+import { getSatellites } from "./satellites";
+import { fleetExposure } from "./exposure";
 
 export async function spaceWeatherSnapshot() {
-  const results = await getNoaaFeeds();
+  const [results, fleet] = await Promise.all([getNoaaFeeds(), getSatellites()]);
   const feed = (id:string) => results.find(f => f.source.id === id)!;
   // Stale values are visible in source health, but never reported as current.
   const usable = (id:string) => feed(id).source.status === "available" ? feed(id).data : null;
   const scales = obj(usable("scales"));
   const observed = latest(records(usable("kp")), "Kp") ?? latest(records(usable("kp")), "kp");
-  const plasma = latest(records(usable("plasma")), "speed");
-  const mag = latest(records(usable("mag")), "bz_gsm");
+  const plasma = latest(activeRecords(records(usable("plasma"))), "proton_speed");
+  const mag = latest(activeRecords(records(usable("mag"))), "bz_gsm");
+  const dstRows = records(usable("dst")).filter(r => numeric(r.dst) !== null && timestamp(r.time_tag))
+    .sort((a, b) => String(timestamp(a.time_tag)).localeCompare(String(timestamp(b.time_tag))));
+  const dstLatest = dstRows.at(-1);
+  const f107Row = latest(records(usable("f107")), "flux");
+  const protonRow = latest(records(usable("protons")).filter(r => r.energy === ">=10 MeV"), "flux");
+  const electronRow = latest(records(usable("electrons")).filter(r => r.energy === ">=2 MeV"), "flux");
+  const tec = usable("glotec") as TecSummary | null;
   const xray = latest(records(usable("xray")).filter(r => r.energy === "0.1-0.8nm" && r.electron_contaminaton !== true), "flux");
   const flux = numeric(xray?.flux);
   const flareClass = flux !== null && flux > 0
@@ -20,11 +29,16 @@ export async function spaceWeatherSnapshot() {
   const current = {
     kp:numeric(observed?.Kp ?? observed?.kp),
     g:scale(nowScales,"G"),s:scale(nowScales,"S"),r:scale(nowScales,"R"),
-    windSpeed:numeric(plasma?.speed), bz:numeric(mag?.bz_gsm),
+    windSpeed:numeric(plasma?.proton_speed), bz:numeric(mag?.bz_gsm),
+    density:numeric(plasma?.proton_density),
     flareClass,time:timestamp(observed?.time_tag),
+    dst:numeric(dstLatest?.dst), dstMin24h:dstRows.length ? Math.min(...dstRows.slice(-24).map(r => numeric(r.dst)!)) : null,
+    f107:numeric(f107Row?.flux), protonFlux10MeV:numeric(protonRow?.flux), electronFlux2MeV:numeric(electronRow?.flux),
   };
   const forecasts = records(usable("forecast"));
   const outlook = parseOutlook(typeof usable("outlook") === "string" ? usable("outlook") as string : "");
+  // The 27-day outlook mean stands in for the 81-day F10.7 average in the density model.
+  const f81 = outlook.length ? +(outlook.reduce((a, r) => a + r.radioFlux, 0) / outlook.length).toFixed(1) : current.f107;
   const midnight = new Date(); midnight.setUTCHours(0,0,0,0);
   const periods = [];
   for (let day=1; day<=10; day++) {
@@ -46,11 +60,13 @@ export async function spaceWeatherSnapshot() {
         time, endTime:new Date(start+(hour+(day<=3 ? 3 : 24))*3600000).toISOString(),
         day, kind:day<=3 ? "forecast" as const : "outlook" as const,
         confidence:day>3 ? "LOWER CONFIDENCE · 27-day outlook · daily maximum Kp" : row ? `3-hour ${String(row.observed ?? "forecast")} · NOAA SWPC` : "3-hour forecast unavailable",
-        kp,g,s,r,ap:outlookRow?.ap ?? null,radioFlux:outlookRow?.radioFlux ?? null,
+        kp,g,s,r,ap:outlookRow?.ap ?? null,
+        radioFlux:outlookRow?.radioFlux ?? outlook.find(o => o.date === date)?.radioFlux ?? current.f107,
+        f81,electronFlux:isCurrent ? current.electronFlux2MeV : null,
         radiationProbability:dayScales ? numeric(obj(dayScales.S).Prob) : null,
         radioProbability:dayScales ? numeric(obj(dayScales.R).MinorProb) : null,
       };
-      periods.push({...p,impacts:missionImpacts(p)});
+      periods.push({...p,drag:dragProfile(p.kp,p.radioFlux,p.f81),impacts:missionImpacts(p)});
     }
   }
   const aurora = obj(usable("aurora"));
@@ -73,9 +89,11 @@ export async function spaceWeatherSnapshot() {
   }));
   return {
     generatedAt:new Date().toISOString(),cacheSeconds:180,current,periods,alerts,
+    tec:tec ? {...tec, grid:tec.grid} : null,
+    exposure:fleetExposure(fleet.satellites, periods),
     aurora:{time:timestamp(aurora["Forecast Time"]),coordinates},
-    sources:results.map(r=>r.source),
+    sources:[...results.map(r=>r.source), ...fleet.sources],
     scalesUrl:"https://www.swpc.noaa.gov/noaa-scales-explanation",
-    disclaimer:"UNCLASSIFIED · Hackathon decision support, not an operational warning system. NOAA scales describe general effects; local mission impacts and operator actions are qualitative screening guidance requiring human verification. Days 1–3: 3-hour Kp forecast; days 4–10: lower-confidence daily maximum outlook, no R/S forecast levels. OVATION is the latest short-term snapshot; future latitude expansion, risk markers and orbit rings are illustrative, not propagated forecasts or tracked satellites. Flare class is the latest GOES 0.1–0.8 nm flux class, not a detected flare peak. Alert feed shows recent messages (24h) and unexpired timed warnings; verify cancellations with NOAA.",
+    disclaimer:"UNCLASSIFIED · Hackathon decision support, not an operational warning system. NOAA scales describe general effects; local mission impacts and operator actions are qualitative screening guidance requiring human verification. Days 1–3: 3-hour Kp forecast; days 4–10: lower-confidence daily maximum outlook, no R/S forecast levels. OVATION is the latest short-term snapshot; future latitude expansion and risk markers are illustrative. Satellite positions are SGP4 propagations of public CelesTrak elements (a representative sample, not a full catalog); per-satellite drag uses a global-mean thermosphere screening model with an assumed ballistic coefficient. Dst is Kyoto quicklook (provisional); GloTEC delay is an uncorrected vertical GPS L1 estimate at the peak cell, not a local positioning error. Flare class is the latest GOES 0.1–0.8 nm flux class, not a detected flare peak. Alert feed shows recent messages (24h) and unexpired timed warnings; verify cancellations with NOAA.",
   };
 }

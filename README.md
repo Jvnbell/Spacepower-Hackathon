@@ -11,17 +11,29 @@ An unclassified hackathon dashboard that translates public NOAA SWPC space-weath
 
 ## What it does
 
-- **Current conditions** — observed Kp, current NOAA G/S/R scales, solar-wind speed and Bz, and the latest GOES X-ray flux class.
-- **Ten-day timeline** — days 1–3 in 3-hour periods from the NOAA Kp forecast; days 4–10 as daily periods from the 27-day outlook, labelled lower confidence.
-- **Mission impacts per period** — six areas rated green / yellow / orange / red / unknown, each with a summary, recommended action and the NOAA-scale reasoning:
-  GPS / PNT accuracy, HF communications, SATCOM / UHF scintillation, LEO drag / tracking custody, spacecraft charging / single-event upsets, radar / space domain awareness.
-- **3D globe** — day/night terminator, latest OVATION aurora snapshot, and schematic risk markers and orbit rings (illustrative, not tracked satellites).
-- **Alerts feed** — NOAA messages from the last 24 hours plus warnings whose `Valid To` time has not passed.
-- **Source health** — each NOAA feed is shown as available, stale or unavailable; missing data shows N/A or Unknown, never a nominal value.
+Three modes run through the same impact rules and drag model, so results are directly comparable:
+
+- **Live** — ten-day timeline: days 1–3 in 3-hour periods from the NOAA Kp forecast; days 4–10 as daily periods from the 27-day outlook, labelled lower confidence.
+- **Replay** — re-runs archived observed Kp/ap and F10.7 (CelesTrak SW-All.csv, 1957–present) through the mission rules. Curated events: Starlink Group 4-7 loss (Feb 2022), Gannon storm (May 2024), Halloween storms (Oct 2003), St. Patrick's Day storm (Mar 2015), or any custom window up to 14 days. Each replay computes a key finding; for Starlink 2022 the 210 km deployment orbit is flagged DEGRADED drag 12.2 h before launch while NOAA's headline level was only G1.
+- **What-if** — operator-entered Kp, F10.7, R, S and optional electron flux; impacts and fleet exposure update immediately. Not a forecast.
+
+Across all modes:
+
+- **Conditions** — observed Kp, NOAA G/S/R, solar wind speed/Bz/density (real-time L1, active spacecraft), GOES flare class, Kyoto Dst (latest and 24 h minimum), F10.7, ≥10 MeV protons, ≥2 MeV electrons (GEO charging alert at 1,000 pfu), GloTEC peak TEC and GPS L1 delay.
+- **Mission impacts per period** — six areas rated green / yellow / orange / red / unknown, each with a summary, recommended action and the NOAA-scale reasoning: GPS / PNT accuracy, HF communications, SATCOM / UHF scintillation, LEO drag / tracking custody, spacecraft charging / single-event upsets, radar / space domain awareness.
+- **Thermosphere drag model** — Jacchia exospheric temperature driven by F10.7, its 81-day mean and Kp, with a Bates–Walker density profile. Gives density increase vs quiet, along-track error after 24 h and decay rate at 250/400/550 km and per satellite. A global-mean screening model, not NRLMSIS or orbit determination.
+- **Real satellites on the 3D globe** — ~110 public CelesTrak element sets (stations, GPS, weather, Starlink sample, GEO) propagated client-side with SGP4 and coloured by their exposure for the selected period; click for details. GloTEC TEC and OVATION aurora layers, day/night terminator.
+- **Fleet exposure** — satellites ranked by severity, with driver (drag, PNT, charging/SATCOM) and drag numbers.
+- **Operator decisions** — approve/reject each recommendation with operator name and note; stored in an append-only PostgreSQL log. Decisions are recorded, never executed.
+- **Mission brief** — copyable plain-text UNCLASSIFIED brief for the current mode and period.
+- **Alerts feed and source health** — NOAA messages from the last 24 h plus unexpired warnings; every feed shown as available, stale or unavailable. Missing data shows N/A or Unknown, never a nominal value.
 
 ## Data sources
 
-Nine free public NOAA SWPC products from `https://services.swpc.noaa.gov`, fetched server-side with no API key and cached for three minutes (`artifacts/api-server/src/lib/noaa.ts`): planetary Kp, 3-day Kp forecast, NOAA scales, alerts, solar-wind plasma and magnetic field, GOES X-rays, OVATION aurora, and the 27-day outlook.
+All public and free, fetched server-side with no API key:
+
+- NOAA SWPC (`https://services.swpc.noaa.gov`, cached 3 minutes): planetary Kp, 3-day Kp forecast, NOAA scales, alerts, real-time solar wind plasma and magnetic field, GOES X-rays, protons and electrons, OVATION aurora, 27-day outlook, Kyoto Dst, F10.7 flux, GloTEC.
+- CelesTrak (cached on disk because CelesTrak refuses repeat downloads within 2 hours): GP element sets (3 h) and SW-All.csv space weather history (24 h).
 
 Probabilities NOAA publishes for S and R events are shown as probabilities; they are never turned into forecast S/R levels.
 
@@ -31,7 +43,12 @@ Served under `/api` (spec: `lib/api-spec/openapi.yaml`):
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/space-weather` | Current conditions, ten-day periods with impacts, alerts, aurora, source status and disclaimer |
+| `GET /api/space-weather` | Current conditions, ten-day periods with impacts and drag profile, TEC, fleet exposure, alerts, aurora, source status and disclaimer |
+| `GET /api/satellites` | Sample fleet with orbital regime and OMM elements |
+| `GET /api/replay/events` | Curated storms and archive date range |
+| `GET /api/replay?event=…` or `?start=YYYY-MM-DD&days=N` | Replay periods, impacts, exposure, key finding and limitations |
+| `POST /api/whatif` | Impacts and exposure for `{kp, f107, r, s, electronFlux?}` |
+| `GET` / `POST /api/decisions` | Operator decision log |
 | `GET /api/healthz` | `{ "status": "ok" }` |
 
 ## Run locally
@@ -57,16 +74,16 @@ pnpm --filter @workspace/api-spec run codegen   # after editing openapi.yaml
 
 ## Secrets
 
-The dashboard needs no database, API key or sign-in. The hackathon dataset catalog key is kept as the `HACKATHON_API_KEY` secret (sent as the `X-API-Key` header to `https://spacepower.hackathon.maximus.com/api/datasets/?event_id=1`); the current code does not call the catalog yet. Never hardcode it.
+No API key or sign-in is needed. PostgreSQL (`DATABASE_URL`) stores only the operator decision log; run `pnpm --filter @workspace/db run push` once to create the table. The hackathon dataset catalog key is kept as the `HACKATHON_API_KEY` secret (sent as the `X-API-Key` header to `https://spacepower.hackathon.maximus.com/api/datasets/?event_id=1`); the current code does not call the catalog yet. Never hardcode it.
 
 ## Layout
 
 | Path | Contents |
 | --- | --- |
-| `artifacts/space-weather/` | React + Vite dashboard: globe, timeline, impact panel, alerts, sources |
-| `artifacts/api-server/` | Express 5 API: NOAA fetch/cache, snapshot assembly, impact rules, tests |
+| `artifacts/space-weather/` | React + Vite dashboard: modes, globe with SGP4 satellites, timeline, impacts, fleet, decisions, brief |
+| `artifacts/api-server/` | Express 5 API: NOAA/CelesTrak fetch and cache, thermosphere model, exposure, replay, what-if, decisions, tests |
 | `artifacts/mockup-sandbox/` | Replit component preview server |
 | `lib/api-spec/` | OpenAPI spec and Orval config |
 | `lib/api-client-react/`, `lib/api-zod/` | Generated React Query hooks and Zod schemas |
-| `lib/db/` | Drizzle/PostgreSQL package (not used by the dashboard) |
+| `lib/db/` | Drizzle/PostgreSQL schema (operator decision log) |
 | `replit.md` | Notes for the Replit agent |

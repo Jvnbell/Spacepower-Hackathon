@@ -11,7 +11,7 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- This dashboard does not require a database, API key or sign-in. `HACKATHON_API_KEY` (see User preferences) is stored for the dataset catalog but not used by the code yet.
+- No API key or sign-in required. PostgreSQL stores only the operator decision log.
 
 ## Stack
 
@@ -28,6 +28,10 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 - `artifacts/api-server/src/lib/noaa.ts` — fixed public NOAA feeds, normalization and three-minute cache.
 - `artifacts/api-server/src/lib/mission-impacts.ts` — explainable qualitative mission screening.
 - `artifacts/api-server/src/lib/space-weather.ts` — ten-day snapshot assembly.
+- `artifacts/api-server/src/lib/thermosphere.ts` — Jacchia-style global-mean density model for drag screening.
+- `artifacts/api-server/src/lib/satellites.ts` / `exposure.ts` — CelesTrak sample fleet and per-satellite exposure per period.
+- `artifacts/api-server/src/lib/history.ts` / `whatif.ts` — historical replay (CelesTrak SW-All.csv) and what-if scenarios.
+- `lib/db/src/schema/decisions.ts` — append-only operator decision log.
 - `lib/api-spec/openapi.yaml` — API source of truth; regenerate clients after edits.
 
 ## Architecture decisions
@@ -37,14 +41,19 @@ An unclassified hackathon dashboard translating public NOAA SWPC space-weather f
 - Days 1–3 use the 3-hour Kp forecast; days 4–10 use the 27-day outlook's daily maximum Kp and are labelled lower confidence.
 - S/R levels are shown only for the current period or where NOAA's scales give them; NOAA probabilities stay probabilities.
 - Impact ratings are qualitative rules on NOAA G/S/R scales (`mission-impacts.ts`), each with its reasoning in `why`.
+- Live, replay and what-if all go through the same `missionImpacts` + `fleetExposure` engine so results are comparable.
+- Drag severity uses density increase vs quiet (Kp 2), with tighter thresholds below 300 km; thresholds are prototype values.
+- CelesTrak refuses repeat downloads within 2 h, so CelesTrak responses are cached on disk (3 h for GP, 24 h for SW-All.csv) and reused when a refresh fails.
+- Replay uses only observed/interpolated archive rows (never PRD/PRM predictions) and scores today's sample fleet.
 
 ## Product
 
-- Current conditions header: Kp, G/S/R, solar-wind speed and Bz, GOES flare class.
-- Ten-day timeline; selecting a period updates the globe and impact panel.
-- Six mission-impact areas (GPS/PNT, HF, SATCOM/UHF, LEO drag/custody, charging/SEU, radar/SDA) with severity, action and reasoning.
-- 3D globe with terminator, OVATION aurora snapshot and schematic risk markers and orbit rings.
-- Recent NOAA alerts and per-feed source health, with a partial-data banner.
+- Three modes: Live (10-day NOAA outlook), Replay (curated historic storms or any archived date range), What-if (operator-entered Kp/F10.7/R/S).
+- Conditions header: Kp, G/S/R, solar wind speed/Bz/density, flare class, Dst, F10.7, ≥10 MeV protons, ≥2 MeV electrons, GloTEC peak TEC and L1 delay.
+- Six mission-impact areas (GPS/PNT, HF, SATCOM/UHF, LEO drag/custody, charging/SEU, radar/SDA) with severity, action, reasoning and modeled drag numbers.
+- 3D globe: ~110 real satellites (SGP4 from CelesTrak) coloured by exposure, GloTEC and OVATION layers, terminator, risk overlays.
+- Fleet exposure ranking, drag profile by altitude, operator approve/reject log (recorded, not executed), copyable UNCLASSIFIED mission brief.
+- NOAA alerts and per-feed source health, with a partial-data banner.
 
 ## User preferences
 

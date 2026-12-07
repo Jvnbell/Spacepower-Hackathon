@@ -1,13 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
-import { useGetSpaceWeather, getGetSpaceWeatherQueryKey } from "@workspace/api-client-react";
+import {
+  useGetSpaceWeather,
+  getGetSpaceWeatherQueryKey,
+  useGetSatellites,
+  getGetSatellitesQueryKey,
+  useGetReplay,
+  getGetReplayQueryKey,
+  type Exposure,
+  type GetReplayParams,
+  type Period,
+  type Satellite,
+  type WhatIf,
+} from "@workspace/api-client-react";
 import { ConditionsHeader } from "@/components/conditions-header";
 import { GlobePanel } from "@/components/globe-panel";
 import { Timeline } from "@/components/timeline";
 import { ImpactPanel } from "@/components/impact-panel";
 import { AlertsFeed } from "@/components/alerts-feed";
 import { SourcesFooter } from "@/components/sources-footer";
-import { impactSev, maxSev, nearestPeriodIndex, subsolar } from "@/lib/sw";
+import { ModeBar } from "@/components/mode-bar";
+import { ReplayControls } from "@/components/replay-controls";
+import { WhatIfControls } from "@/components/whatif-controls";
+import { FleetPanel } from "@/components/fleet-panel";
+import { DecisionLog } from "@/components/decisions";
+import { BriefDialog } from "@/components/brief-dialog";
+import { SatDetail } from "@/components/sat-detail";
+import type { GlobeSat } from "@/components/globe/earth-globe";
+import { buildBrief, type Mode } from "@/lib/brief";
+import { buildRecs, fleetRows, geoAt, geoVec, orbitTrack, type Geo } from "@/lib/sats";
+import { fmtUtc, impactSev, nearestPeriodIndex, SEV_HEX, subsolar } from "@/lib/sw";
 
 function LoadingState() {
   return (
@@ -22,27 +44,125 @@ function LoadingState() {
   );
 }
 
+const DAY = 86400000;
+const OP_KEY = "swmi.operator";
+
 export default function Dashboard() {
   const q = useGetSpaceWeather({ query: { queryKey: getGetSpaceWeatherQueryKey(), refetchInterval: 180000, refetchOnWindowFocus: false } });
+  const satQ = useGetSatellites({ query: { queryKey: getGetSatellitesQueryKey(), staleTime: 3600000, refetchOnWindowFocus: false } });
   const data = q.data;
-  const periods = useMemo(() => data?.periods ?? [], [data]);
-  const nowIndex = useMemo(() => nearestPeriodIndex(periods), [periods]);
-  const [index, setIndex] = useState<number | null>(null);
-  const init = useRef(false);
-  useEffect(() => {
-    if (!init.current && periods.length) {
-      init.current = true;
-      setIndex(nowIndex);
+
+  const [mode, setMode] = useState<Mode>("live");
+  const [replayParams, setReplayParams] = useState<GetReplayParams | null>(null);
+  const replayQ = useGetReplay(replayParams ?? undefined, {
+    query: { enabled: mode === "replay" && !!replayParams, queryKey: getGetReplayQueryKey(replayParams ?? undefined), staleTime: Infinity, retry: false },
+  });
+  const replay = mode === "replay" && replayParams ? replayQ.data : undefined;
+  const [whatIf, setWhatIf] = useState<WhatIf | null>(null);
+
+  const [operator, setOperatorState] = useState(() => {
+    try {
+      return localStorage.getItem(OP_KEY) ?? "";
+    } catch {
+      return "";
     }
-  }, [periods.length, nowIndex]);
-  const sel = periods.length ? periods[Math.min(index ?? nowIndex, periods.length - 1)] : null;
-  const selIdx = sel ? periods.indexOf(sel) : 0;
+  });
+  const setOperator = (s: string) => {
+    setOperatorState(s);
+    try {
+      localStorage.setItem(OP_KEY, s);
+    } catch {
+      /* storage blocked */
+    }
+  };
+
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [selSat, setSelSat] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Active scenario
+  const scen = useMemo(() => {
+    if (mode === "replay") {
+      return {
+        periods: replay?.periods ?? ([] as Period[]),
+        exposure: replay?.exposure ?? ([] as Exposure[]),
+        extra: replay?.satellites ?? ([] as Satellite[]),
+        name: replay ? `Replay: ${replay.name}` : "Replay (none loaded)",
+      };
+    }
+    if (mode === "whatif") {
+      return { periods: whatIf ? [whatIf.period] : [], exposure: whatIf?.exposure ?? [], extra: [] as Satellite[], name: whatIf ? `What-if Kp ${whatIf.period.kp ?? "?"} F10.7 ${whatIf.period.radioFlux ?? "?"} R${whatIf.period.r ?? "?"} S${whatIf.period.s ?? "?"}` : "What-if" };
+    }
+    return { periods: data?.periods ?? [], exposure: data?.exposure ?? [], extra: [] as Satellite[], name: "Live NOAA forecast" };
+  }, [mode, replay, whatIf, data]);
+
+  const periods = scen.periods;
+  const nowIndex = useMemo(() => (mode === "live" ? nearestPeriodIndex(periods, now) : -1), [mode, periods, now]);
+  const markerIdx = replay?.marker ? nearestPeriodIndex(periods, Date.parse(replay.marker.time)) : null;
+  const flagIdx = replay?.flag ? nearestPeriodIndex(periods, Date.parse(replay.flag.time)) : null;
+
+  const [index, setIndex] = useState(0);
+  const scenKey = `${mode}:${replay?.id ?? ""}:${replay?.start ?? ""}:${periods.length > 0}`;
+  const defaults = useRef({ nowIndex, markerIdx });
+  defaults.current = { nowIndex, markerIdx };
+  useEffect(() => {
+    if (mode === "live") setIndex(Math.max(0, defaults.current.nowIndex));
+    else if (mode === "replay") setIndex(defaults.current.markerIdx ?? 0);
+    else setIndex(0);
+  }, [scenKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selIdx = periods.length ? Math.min(index, periods.length - 1) : 0;
+  const sel = periods[selIdx] ?? null;
+
+  // Satellites
+  const allSats = useMemo(() => [...(satQ.data?.satellites ?? []), ...scen.extra], [satQ.data, scen.extra]);
+  const recs = useMemo(() => buildRecs(allSats), [allSats]);
+  const satMs = useMemo(() => {
+    if (mode === "live" && sel && selIdx !== nowIndex) {
+      const mid = (Date.parse(sel.time) + Date.parse(sel.endTime)) / 2;
+      if (Math.abs(mid - now) < 2 * DAY) return mid;
+    }
+    return now;
+  }, [mode, sel, selIdx, nowIndex, now]);
+  const satLive = satMs === now;
+  const geos = useMemo(() => {
+    const m = new Map<string, Geo>();
+    const d = new Date(satMs);
+    recs.forEach((rec, id) => {
+      const g = geoAt(rec, d);
+      if (g) m.set(id, g);
+    });
+    return m;
+  }, [recs, satMs]);
+  const rows = useMemo(() => fleetRows(allSats, scen.exposure, selIdx), [allSats, scen.exposure, selIdx]);
+  const rowById = useMemo(() => new Map(rows.map((r) => [r.sat.id, r])), [rows]);
+  const globeSats = useMemo<GlobeSat[]>(
+    () =>
+      allSats.flatMap((s) => {
+        const g = geos.get(s.id);
+        if (!g) return [];
+        const sev = rowById.get(s.id)?.sev ?? "unknown";
+        return [{ id: s.id, color: SEV_HEX[sev], synthetic: s.synthetic, selected: s.id === selSat, pos: geoVec(g) }];
+      }),
+    [allSats, geos, rowById, selSat],
+  );
+  const selRow = selSat ? rowById.get(selSat) ?? null : null;
+  const trackMinute = Math.floor(satMs / 60000);
+  const track = useMemo(() => {
+    if (!selRow) return null;
+    const rec = recs.get(selRow.sat.id);
+    return rec ? orbitTrack(rec, selRow.sat, new Date(trackMinute * 60000)) : null;
+  }, [selRow, recs, trackMinute]);
 
   const view = useMemo(() => {
     const imp = sel?.impacts ?? [];
-    const sunTime = sel ? new Date((Date.parse(sel.time) + Date.parse(sel.endTime)) / 2) : new Date();
+    const sunTime = mode === "live" && sel ? new Date((Date.parse(sel.time) + Date.parse(sel.endTime)) / 2) : mode === "replay" && sel ? new Date(Date.parse(sel.time)) : new Date(satMs);
     const curKp = data?.current.kp ?? null;
-    const schematic = sel?.kp != null && curKp != null && sel.kp > curKp && selIdx !== nowIndex;
+    const schematic = sel?.kp != null && (mode !== "live" || (curKp != null && sel.kp > curKp && selIdx !== nowIndex));
     return {
       sun: subsolar(sunTime),
       rSeverity: sel?.r ? Math.min(1, 0.35 + sel.r * 0.15) : 0,
@@ -51,13 +171,27 @@ export default function Dashboard() {
       schematic,
       gpsSev: impactSev(imp, "pnt"),
       dragSev: impactSev(imp, "drag"),
-      orbitSev: {
-        leo: maxSev([impactSev(imp, "drag"), impactSev(imp, "radar")]),
-        meo: impactSev(imp, "pnt"),
-        geo: maxSev([impactSev(imp, "charging"), impactSev(imp, "satcom")]),
-      },
+      orbitSev: { leo: impactSev(imp, "drag"), meo: impactSev(imp, "pnt"), geo: impactSev(imp, "charging") },
     };
-  }, [sel, selIdx, nowIndex, data]);
+  }, [sel, selIdx, nowIndex, data, mode, satMs]);
+
+  const brief = useMemo(
+    () =>
+      briefOpen
+        ? buildBrief({
+            mode,
+            scenario: scen.name,
+            period: sel,
+            current: data?.current ?? null,
+            tec: data?.tec ?? null,
+            fleet: rows,
+            operator,
+            finding: replay?.finding ?? null,
+            limitations: replay?.limitations ?? null,
+          })
+        : "",
+    [briefOpen, mode, scen.name, sel, data, rows, operator, replay],
+  );
 
   if (q.isLoading) {
     return (
@@ -84,12 +218,36 @@ export default function Dashboard() {
     );
   }
 
-  const degraded = data.sources.filter((s) => s.status !== "available");
+  const degraded = [...data.sources, ...(satQ.data?.sources ?? [])].filter((s) => s.status !== "available");
+  const emptyText =
+    mode === "replay"
+      ? replayParams
+        ? replayQ.isLoading
+          ? "Re-running mission rules against the archive..."
+          : "No replay periods returned. Treat as unknown."
+        : "Pick a storm above to replay it through the mission rules."
+      : mode === "whatif"
+        ? "Assessing operator-entered conditions..."
+        : undefined;
 
   return (
     <div className="min-h-[100dvh]">
-      <ConditionsHeader current={data.current} generatedAt={data.generatedAt} fetching={q.isFetching} onRefresh={() => q.refetch()} />
+      <ConditionsHeader current={data.current} generatedAt={data.generatedAt} fetching={q.isFetching} onRefresh={() => q.refetch()} tec={data.tec} />
       <main className="p-3 sm:p-4 lg:p-6 space-y-4 max-w-[1800px] mx-auto">
+        <ModeBar
+          mode={mode}
+          onMode={(m) => {
+            setMode(m);
+          }}
+          onBrief={() => setBriefOpen(true)}
+        />
+        {mode === "replay" && <ReplayControls params={replayParams} onLoad={setReplayParams} replay={replayQ.data} loading={replayQ.isFetching} error={replayQ.error} />}
+        {mode === "whatif" && <WhatIfControls onResult={setWhatIf} />}
+        {mode !== "live" && (
+          <div className="text-[11px] font-mono text-muted-foreground px-1" data-testid="text-mode-note">
+            Header readouts remain LIVE observations. Panels below show {mode === "replay" ? "the archived replay (hindsight)" : "the what-if scenario (not a forecast)"} applied to today's fleet.
+          </div>
+        )}
         {(degraded.length > 0 || q.isRefetchError) && (
           <div className="flex flex-wrap items-center gap-2 text-[12px] border border-[#f9d23c]/40 bg-[#f9d23c]/5 rounded-lg px-3 py-2" data-testid="banner-partial">
             <AlertTriangle className="h-4 w-4 text-[#f9d23c]" />
@@ -101,11 +259,12 @@ export default function Dashboard() {
             <span className="text-muted-foreground">Affected values show N/A or Unknown, never nominal.</span>
           </div>
         )}
-        <div className="grid lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-4 lg:h-[calc(100dvh-150px)] lg:min-h-[620px]">
+        <div className="grid lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-4 lg:h-[calc(100dvh-150px)] lg:min-h-[640px]">
           <GlobePanel
             sun={view.sun}
             aurora={data.aurora.coordinates}
             auroraTime={data.aurora.time}
+            auroraNote={mode === "live" ? null : "AURORA: live snapshot hidden, does not apply to this scenario"}
             selectedTime={sel?.time ?? null}
             rSeverity={view.rSeverity}
             sSeverity={view.sSeverity}
@@ -116,13 +275,48 @@ export default function Dashboard() {
             gpsSev={view.gpsSev}
             dragSev={view.dragSev}
             orbitSev={view.orbitSev}
+            sats={globeSats}
+            track={track}
+            trackColor={selRow ? SEV_HEX[selRow.sev] : "#e8eefc"}
+            onSelectSat={setSelSat}
+            tec={mode === "live" && data.tec ? data.tec.grid : null}
+            tecMax={data.tec?.peakTecu ?? 1}
+            tecTime={data.tec?.time ?? null}
+            satTime={new Date(satMs).toISOString()}
+            satLive={satLive}
+            detail={selRow ? <SatDetail row={selRow} geo={geos.get(selRow.sat.id) ?? null} onClose={() => setSelSat(null)} /> : null}
           />
-          <ImpactPanel period={sel} />
+          <ImpactPanel period={sel} ctx={{ mode, scenario: scen.name, operator, setOperator }} emptyText={emptyText} />
         </div>
-        <Timeline periods={periods} index={selIdx} onChange={setIndex} nowIndex={nowIndex} />
+        {selRow && (
+          <div className="sm:hidden">
+            <SatDetail row={selRow} geo={geos.get(selRow.sat.id) ?? null} onClose={() => setSelSat(null)} />
+          </div>
+        )}
+        {mode === "whatif" ? (
+          <div className="panel p-3 text-[12px] text-muted-foreground" data-testid="text-whatif-note">
+            What-if assesses a single steady-state period with the same rules and drag model used for live and replay. Satellite positions are now ({fmtUtc(new Date(satMs).toISOString())}). It is not a forecast and is not tied to any date.
+          </div>
+        ) : (
+          (mode === "live" || periods.length > 0) && (
+            <Timeline
+              periods={periods}
+              index={selIdx}
+              onChange={setIndex}
+              nowIndex={nowIndex}
+              marker={replay?.marker && markerIdx != null ? { index: markerIdx, label: replay.marker.label } : null}
+              flag={replay?.flag && flagIdx != null ? { index: flagIdx, label: `first flag${replay.flag.leadHours != null ? `, ${replay.flag.leadHours.toFixed(1)} h lead` : ""}` } : null}
+            />
+          )
+        )}
+        <div className="grid lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] gap-4 items-start">
+          <FleetPanel rows={rows} selectedId={selSat} onSelect={setSelSat} period={sel} loading={satQ.isLoading} error={satQ.isError} />
+          <DecisionLog />
+        </div>
         <AlertsFeed alerts={data.alerts} />
         <SourcesFooter sources={data.sources} disclaimer={data.disclaimer} scalesUrl={data.scalesUrl} generatedAt={data.generatedAt} cacheSeconds={data.cacheSeconds} />
       </main>
+      <BriefDialog open={briefOpen} onOpenChange={setBriefOpen} text={brief} />
     </div>
   );
 }
