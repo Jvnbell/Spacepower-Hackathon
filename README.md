@@ -1,6 +1,6 @@
 # Spacepower-Hackathon: Space Weather Impact Translator
 
-Turns NOAA space weather observations and forecasts into per-mission impact assessments, each with a recommended action, the reasoning behind it, and an operator approve/reject step.
+Turns NOAA space weather observations and forecasts into mission impact assessments and launch planning options, with reasoning and an operator approve/reject step.
 
 Use case: **Space Weather Mission Impact**. *Space weather events can degrade satellite communications, navigation services, sensor performance, and orbital prediction accuracy. Develop capabilities that translate space weather observations and forecasts into actionable mission-impact assessments, enabling operators to anticipate disruptions, mitigate risks, and proactively adjust operations.*
 
@@ -8,9 +8,9 @@ Use case: **Space Weather Mission Impact**. *Space weather events can degrade sa
 |---|---|
 | Observations | Live NOAA SWPC feeds: Kp, GOES X-ray, protons, electrons, F10.7, DSCOVR/ACE solar wind |
 | Forecasts | NOAA 3-day Kp forecast and R/S/G outlook; risk re-assessed at the forecast peak |
-| Translate | Rules engine (NOAA Space Weather Scales) plus NRLMSIS 2.1 thermosphere physics per asset |
+| Translate | Rules engine (NOAA Space Weather Scales) plus NRLMSIS 2.1 thermosphere physics for low-orbit assets |
 | Mitigate / adjust | Recommended action and reasoning per mission line, approve/reject with an audit log |
-| Anticipate | Historical replay (Feb 2022 Starlink loss, May 2024 Gannon storm) and a what-if mode |
+| Anticipate | Launch COAs, historical replay (Feb 2022 Starlink loss, May 2024 Gannon storm), and a what-if mode |
 
 ## Run
 
@@ -18,37 +18,89 @@ Docker (single container, serves UI and API on http://localhost:8000):
 
 ```bash
 docker compose up --build
-OFFLINE=1 docker compose up          # air-gapped: uses the committed data cache only
-docker compose --profile llm up      # optional local LLM (Ollama); then set LLM_BASE_URL=http://ollama:11434/v1
 ```
 
-Development:
+To use local snapshots instead of contacting NOAA, Launch Library 2, or CelesTrak, start the app with `OFFLINE=1 docker compose up`. Build or load the image before disconnecting; the build itself needs dependencies.
+
+The operator brief is deterministic by default. To enable the optional local Ollama service:
+
+```bash
+docker compose --profile llm up -d ollama
+docker compose --profile llm exec ollama ollama pull llama3.1:8b
+LLM_BASE_URL=http://ollama:11434/v1 LLM_MODEL=llama3.1:8b docker compose --profile llm up --build -d
+```
+
+With `LLM_BASE_URL` set, **Generate brief** uses the configured OpenAI-compatible endpoint. Set `LLM_MODEL` for that endpoint and `LLM_API_KEY` if it requires authentication. If no endpoint is configured or the endpoint is unreachable, the app uses its deterministic brief. `OFFLINE=1` does not disable requests to a configured LLM endpoint.
+
+For development, start the API from the repository root (the Docker build uses Python 3.12):
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
-cd backend && ../.venv/bin/uvicorn app.main:app --reload --port 8000
-cd frontend && npm install && npm run dev   # http://localhost:5173, proxies /api to :8000
-cd backend && ../.venv/bin/python -m pytest -q
+(cd backend && ../.venv/bin/uvicorn app.main:app --reload --port 8000)
 ```
 
-## Launch COAs (new)
+In another terminal, from the root, start Vite at http://localhost:5173. It proxies `/api` to port 8000. Use Node.js 20.19 or later on the 20.x line, or Node.js 22.12 or later.
 
-The **Launch COAs** tab checks the public launch schedule and recently launched objects against the space weather forecast and proposes courses of action.
+```bash
+(cd frontend && npm ci && npm run dev)
+```
 
-- **Inputs:** Launch Library 2 upcoming/recent launches, CelesTrak GP elements (TLE/OMM) for objects launched in the last 30 days (joined to launches by international designator), NOAA 3-day Kp forecast extended with the 27-day outlook (labelled lower confidence).
-- **Model:** for each launch, NRLMSIS 2.1 density at the insertion altitude over the exposure window (default 72 h before orbit raising) at the worst 9-hour ap, scored on 24 h unmodeled along-track error.
-- **COAs:** COA-1 proceed, COA-2 slip to the earliest window at WATCH or below, COA-3 raise insertion altitude, COA-4 proceed with low-drag attitude + early orbit raising. The lowest-risk, lowest-cost feasible COA is marked recommended; every COA can be approved or rejected into the audit log.
-- **Recent objects:** observed decay from each object's TLE mean-motion derivative is scaled by the forecast/now density ratio to flag objects whose element sets will go stale or that are re-entering.
-- **Starlink 2022:** the historical replay is available in the same planner (hindsight: archived Kp used as a perfect forecast).
-- **Assumptions:** insertion altitudes are not published by Launch Library; the app assumes one per orbit class (shown on every COA) and the operator can override altitude, exposure and ballistic coefficient.
+Run the backend tests from the root with `(cd backend && ../.venv/bin/python -m pytest -q)`.
+
+### Feed configuration
+
+The backend accepts these environment variables. The stock Compose file passes `OFFLINE` through to the `app` service; to set a custom base URL in Docker, add it to the service environment with a Compose override.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OFFLINE` | `0` | Set to `1` to use disk snapshots without fetching public feeds |
+| `SWPC_BASE_URL` | `https://services.swpc.noaa.gov` | NOAA observations, forecasts, outlook, and alerts |
+| `LL2_BASE_URL` | `https://ll.thespacedevs.com/2.3.0` | Launch Library 2 upcoming and recent schedules |
+| `CELESTRAK_BASE_URL` | `https://celestrak.org` | Recently launched object elements |
+
+## Architecture and data flow
+
+```mermaid
+flowchart LR
+    NOAA["NOAA SWPC observations, forecasts, and alerts"] --> Feeds["NOAA feed loader and disk snapshots"]
+    LaunchData["Launch Library 2 and CelesTrak"] --> LaunchFeeds["Launch feed loader and disk snapshots"]
+    Feeds --> Rules["Mission impact rules and NRLMSIS drag model"]
+    Feeds --> Planner["Launch COA planner and recent-object screening"]
+    LaunchFeeds --> Planner
+    Replay["GFZ replay fixtures"] --> Rules
+    Replay --> Planner
+    Catalog["Public TLE catalog"] --> Rules
+    UI["React / Cesium dashboard"] -->|What-if inputs| Rules
+    UI -->|Launch selection and overrides| Planner
+    Planner -->|Options and object risks| UI
+    Rules -->|Assessments| UI
+    Rules --> Brief["Deterministic brief or optional LLM"]
+    Brief --> UI
+    UI -->|Operator approve / reject| Decisions["Decisions API"]
+    Decisions --> Audit["Append-only JSONL audit log"]
+    Audit -->|Recent decisions via API| UI
+```
+
+The same mission rules assess live conditions, historical replay, and what-if inputs. At the live forecast peak, the API substitutes forecast Kp and derived ap while keeping the other weather inputs from the current assessment. The launch planner uses the drag model to compare launch windows and insertion options independently of mission severity. Brief generation summarizes the mission assessment; it does not change the severity rules. Decisions record the operator's response and do not execute recommendations.
+
+The audit log defaults to `backend/data/audit/decisions.jsonl`; `AUDIT_LOG` can override the path in the backend process. Docker Compose stores the default path in its named `audit` volume, so decisions survive container replacement as long as the volume is retained.
+
+## Launch COAs
+
+**Launch COAs** opens by default with the Starlink Group 4-7 replay selected. Choose an upcoming launch to see its Kp exposure timeline, ranked options, and assumptions. For applicable upcoming launches, you can override insertion altitude, exposure time before orbit raising (default 72 h), and ballistic coefficient. Approve or reject a feasible option to record the decision in the audit log.
+
+- **COA-1:** proceed as planned. **COA-2:** search in 3-hour steps, up to seven days and within the forecast horizon, for the first window at WATCH or below. **COA-3:** look for a higher insertion altitude that reaches WATCH or below without changing the launch time. **COA-4:** proceed assuming a low-drag attitude halves the ballistic coefficient, with orbit raising within 24 h. The planner ranks feasible options by lowest modeled severity, then by a fixed cost order.
+- **Drag assessment:** the planner uses the worst rolling mean of up to three 3-hour ap values in the exposure window. NRLMSIS 2.1 estimates density relative to quiet conditions, and the planner scores it with 24-hour unmodeled along-track error. Launch-day NOAA radio blackout and radiation probabilities, when available, are shown separately and do not affect the drag ranking.
+- **Forecast coverage:** the 3-day NOAA Kp forecast is extended with daily values from the 27-day NOAA outlook at lower confidence. The planner does not score launches whose exposure window falls outside the available series or whose orbit is classified as not having extended low-altitude exposure. The Starlink COA replay uses archived GFZ observations as a hindsight forecast, not a forecast available before launch.
+- **Recently launched objects:** CelesTrak GP elements for objects launched in the last 30 days are grouped by international launch designator and matched to Launch Library 2 recent launches. For the lowest tracked object in a group below 700 km perigee, the planner scales TLE-derived decay by the forecast-to-current density ratio when the next 72 h are covered. This is a custody and decay screening estimate, not a precise reentry prediction.
 
 ## Mission lines
 
 | Mission | Driver | Model |
 |---|---|---|
-| PNT (GPS) | Kp / G scale, S scale | NOAA Space Weather Scales |
+| PNT (GPS) | Kp / G scale, X-ray flux / R scale | NOAA Space Weather Scales |
 | HF communications | X-ray flux (R scale), protons (polar cap absorption), Kp | NOAA Space Weather Scales |
-| SATCOM / GEO health | >=2 MeV electrons (charging), Kp (scintillation, surface charging) | NOAA alert thresholds |
+| SATCOM / GEO health | >=2 MeV electrons (charging), Kp (scintillation, surface charging), protons (S scale) | NOAA alert thresholds and Space Weather Scales |
 | Sensors / payload health | Protons (S scale), electrons | NOAA Space Weather Scales |
 | Orbit prediction & custody | ap, F10.7 to thermospheric density per asset altitude | NRLMSIS 2.1 (`pymsis`), circular-orbit decay, along-track error growth |
 | Human spaceflight | Protons (S scale) | NOAA Space Weather Scales |
@@ -57,38 +109,45 @@ Severity levels: NOMINAL, WATCH, ELEVATED, HIGH, SEVERE.
 
 ## Demo script (3 minutes)
 
-0. **Launch COAs → Starlink Group 4-7.** COA-1 (proceed) is HIGH; the planner recommends raising insertion to ~340 km or slipping ~57 h. Click an upcoming launch to see today's forecast applied to it, and the recently-launched-objects table for TLE-based decay checks.
-1. **Historical replay → Starlink Group 4-7 (Feb 2022).** Press Play. Kp rises on 3 Feb; the 210 km deployment orbit turns HIGH at 09:00Z, 9.2 h before the 18:13Z launch. Today's NOAA alert for that storm was only G1; the tool shows what G1 means for a 210 km orbit.
-2. **Live (NOAA).** Current conditions, forecast peak and lead time, and the risk at the forecast peak. Open **Why?** on a card to see every input and its source.
-3. **What-if.** Drag Kp to 8 and pick an X1 flare: PNT, HF and orbit lines escalate and the brief rewrites itself.
-4. **Approve / Reject** a recommendation: it is written to the append-only audit log.
+1. **Launch COAs → Starlink Group 4-7.** Compare the HIGH risk of proceeding as planned with the slip and higher-insertion options. Select an upcoming launch to review its forecast coverage and check the recently launched objects table.
+2. **Historical replay → Starlink Group 4-7 (Feb 2022).** Press Play. The 210 km deployment orbit turns HIGH at 09:00Z, 9.2 h before the 18:13Z launch. The NOAA scale level at the flag was only G1; the tool shows what G1 means for a 210 km orbit.
+3. **Live (NOAA).** Review current conditions, forecast peak, lead time, and the risk at the forecast peak. Open **Why?** on a card to see its inputs and sources.
+4. **What-if.** Drag Kp to 8 and pick an X1 flare: PNT, HF and orbit lines escalate and the brief rewrites itself.
+5. **Approve / Reject** a mission recommendation or a feasible launch option to write the decision to the append-only audit log.
 
 ## Data (all public, unclassified)
 
 | Data | Source |
 |---|---|
-| Live space weather | NOAA SWPC JSON services (`services.swpc.noaa.gov`) |
+| Live space weather | NOAA SWPC observations, Kp forecast, 27-day outlook, and alerts (`services.swpc.noaa.gov`) |
 | Historical Kp, ap, F10.7 | GFZ Potsdam (`kp.gfz-potsdam.de`) via `backend/scripts/fetch_archive.py` |
 | Asset orbits | Public TLEs via `backend/scripts/fetch_assets.py` |
 | Thermosphere | NRLMSIS 2.1 through `pymsis` |
-| Launch schedule | Launch Library 2 (`ll.thespacedevs.com`, free tier, cached 1 h) |
+| Upcoming and recent launches | Launch Library 2 (`ll.thespacedevs.com`) |
 | Recently launched objects | CelesTrak GP `GROUP=last-30-days` |
 
-Live responses are cached in `backend/data/live_cache/`; if NOAA is unreachable (or `OFFLINE=1`) the app serves the cache.
+The dashboard requests live assessments every five minutes. The backend caches each NOAA feed in memory for five minutes and saves successful responses to `backend/data/live_cache/`. Launch Library 2 and CelesTrak responses are stored in `backend/data/launch_cache/` and reused for one hour before the next online fetch. If a feed request fails or `OFFLINE=1`, loaders use the local snapshot when available. The **Data sources** panel shows provenance; cached launch times and forecast windows may be stale.
 
 ## API
 
-COA routes: `GET /api/launches`, `GET /api/launches/{id}/coa?alt_km=&exposure_h=&bc=`, `GET /api/coa/replay/{event_id}`, `GET /api/recent-objects`, `GET /api/sources`, `GET /api/alerts`.
-
-
 `GET /api/health`, `/api/assets`, `/api/live`, `/api/events`, `/api/replay/{event}`, `/api/replay/{event}/{i}`, `/api/decisions` · `POST /api/whatif`, `/api/brief`, `/api/decisions`
+
+| Route | Result |
+|---|---|
+| `GET /api/launches` | Upcoming launch rows with drag risk when assessable |
+| `GET /api/launches/{launch_id}/coa` | Launch COAs and exposure series; optional `alt_km` (150–2,000), `exposure_h` (3–240), and `bc` (>0 to 0.2 m²/kg) |
+| `GET /api/coa/replay/{event_id}` | Hindsight COAs for an event with a deployment asset, e.g. `starlink-2022` |
+| `GET /api/recent-objects` | Matched launch groups with recent-object screening |
+| `GET /api/sources` | NOAA and launch feed status and provenance |
+| `GET /api/alerts` | Recent NOAA alerts and still-valid warnings displayed in Live |
 
 ## Limitations
 
-- Drag uses 3-hour ap, a circular orbit and a fixed ballistic coefficient. It reproduces the direction and timing of the Feb 2022 density rise but underestimates its size (SpaceX reported up to 50% higher drag than previous launches; the model peaks near +14%).
+- Drag uses a recent average of 3-hour ap inputs for observations, a circular orbit and a fixed ballistic coefficient. It reproduces the direction and timing of the Feb 2022 density rise but underestimates its size (SpaceX reported up to 50% higher drag than previous launches; the model peaks near +14%).
 - The deployment asset in the Starlink replay is a synthetic 210 km, 53.2° orbit, not historical TLEs.
-- Replays have Kp/ap/F10.7 only, so flare, proton and electron lines show "not assessed".
-- Asset positions on the globe use current TLEs, also during replays.
+- Replays have Kp/ap/F10.7 only. They do not assess flare, proton or electron effects, but geomagnetic impacts on PNT, HF, SATCOM and orbit prediction still apply.
+- Asset positions on the globe use the bundled TLE catalog propagated to the current time, even during replays.
+- Launch schedules can change, and imprecise dates are placeholders. Insertion altitude, exposure time, and ballistic coefficient are assumptions unless supplied by the operator. Modeled COA feasibility does not verify vehicle performance, range availability, or spacecraft readiness.
 - Severity thresholds are prototype values for operator review, not validated operational criteria.
 
 See [docs/BRIEF.md](docs/BRIEF.md) for the problem, users, mission impact and transition plan.
