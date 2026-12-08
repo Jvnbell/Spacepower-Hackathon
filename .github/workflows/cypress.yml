@@ -1,9 +1,6 @@
 name: Cypress E2E
 
-on:
-  pull_request:
-  push:
-    branches: [main, devin]
+on: [push, pull_request]
 
 permissions:
   contents: read
