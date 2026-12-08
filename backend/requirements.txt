@@ -4,3 +4,4 @@ httpx==0.29.0
 numpy==2.2.6
 pymsis==0.13.0
 pytest==9.2.0
+sgp4==2.27
