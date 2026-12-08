@@ -8,6 +8,7 @@ export const RISK_COLORS: Record<string, string> = { NONE: '#2ea043', LOW: '#d4c
 const ORDER = ['HIGH', 'MEDIUM', 'LOW', 'NOT ASSESSED', 'NONE']
 const LEVELS = ['NONE', 'LOW', 'MEDIUM', 'HIGH']
 const HOUR = 3600_000
+const DEFAULT_WINDOW_H = 12
 
 const when = (iso: string) => `${new Date(iso).toISOString().slice(8, 10)} ${new Date(iso).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} ${iso.slice(11, 16)}Z`
 
@@ -84,7 +85,7 @@ export default function MissionRisk({ data, error, onOpenLaunch, onRefreshTle }:
     return ends.length ? Math.max(1, Math.min(168, Math.floor((Math.max(...ends) - t0) / HOUR))) : 0
   }, [data, t0])
   const [win, setWin] = useState<[number, number] | null>(null)
-  const [ws, we] = win && win[1] <= horizon ? win : [0, horizon]
+  const [ws, we] = win && win[1] <= horizon ? win : [0, Math.min(DEFAULT_WINDOW_H, horizon)]
   const range: [number, number] = [ws, we]
   const list = useMemo(() => (data?.missions ?? []).filter((m) => m.kind === kind)
     .map((m) => (ws === 0 && we === horizon ? m : windowed(m, t0 + ws * HOUR, t0 + we * HOUR)))

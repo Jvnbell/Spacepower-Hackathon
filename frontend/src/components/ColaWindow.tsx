@@ -3,7 +3,7 @@ import { RISK_COLORS } from './MissionRisk'
 
 const H = 3600_000
 const toInput = (t: number) => new Date(t).toISOString().slice(0, 16)
-const PRESETS: [string, number][] = [['Next 24 h', 24], ['3 days', 72]]
+const PRESETS: [string, number][] = [['Next 6 h', 6], ['Next 12 h', 12], ['Next 24 h', 24], ['3 days', 72]]
 
 export default function ColaWindow({ t0, horizon, win, onChange, approaches }: {
   t0: number; horizon: number; win: [number, number]; onChange: (w: [number, number]) => void; approaches: Approach[]
