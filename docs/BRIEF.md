@@ -42,12 +42,14 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 | Disconnected operation | A prebuilt app runs on local snapshots with `OFFLINE=1`; leave the optional LLM unconfigured or use a reachable local endpoint |
 | AI posture | Deterministic rules engine by default; optional OpenAI-compatible endpoint receives assessment inputs and results, not audit entries |
 | Human oversight | Operators can approve or reject recommendations; the append-only log records operator and context and persists in the Compose `audit` volume or the Helm chart's PersistentVolumeClaim |
-| Packaging | Single Docker image (`Dockerfile-local`, Node 26 build stage and Python 3.12 runtime), non-root user, health check; Docker Compose with optional Ollama. For Kubernetes, `Dockerfile` (Iron Bank nodejs26 and python v3.10.21) and a Helm chart with optional in-cluster Ollama |
+| Packaging | Docker Compose uses `Dockerfile-local` (Node 26 and Python 3.12). Kubernetes uses `Dockerfile` (Iron Bank nodejs26 and Python v3.10.21), with a Helm chart and four Kustomize targets. Both serve the UI and API on port 8000; the chart supports optional in-cluster Ollama or an external LLM. |
 | Maintainability | Pinned Python dependencies; backend tests cover scales, drag, replay, launch COAs and briefings, and individual and constellation screening logic; Cypress checks observed and forecast Kp displays using fixtures |
-| Path | Harden image on an approved base (for example, Iron Bank), add CAC/SSO and role-based access, point feeds at internal mirrors of NOAA/557 WW products, then operational test on an enterprise network |
+| Path | Verify the Iron Bank build and deployment pipeline, supply the real image and namespace for the Kustomize targets, validate UDS/Istio routing, and add CAC/SSO and role-based access before operational testing |
 
 ## Limitations
 
 See [Mission risk](../README.md#mission-risk-combined-cola-and-space-weather), [Historical replay](../README.md#historical-replay), [Launch COAs](../README.md#launch-coas), and [Limitations](../README.md#limitations) in the README. Severity thresholds are prototype values. Public element sets and cached feeds may be stale, and the SGP4 fallback excludes debris and rocket bodies and does not estimate collision probability. Confirm any potential encounter with an official conjunction message or the launch provider; neither a clear screen nor a crowding rating is a clearance. Launch recommendations also depend on modeled insertion orbits, exposure times, and forecast coverage.
 
 The launch weather call is not range authorization. The Starlink briefing's checkpoint calls use archive persistence, not an issued forecast. Constellation pair counts are screening estimates, and a missing, invalid, or incomplete screen must not be treated as clear.
+
+Deployment QA verified rendering and a local-image kind smoke test, not the Iron Bank build, pipeline, UDS/Istio routing, or Ollama startup. Use one Helm release per namespace ([#15](https://github.com/Jvnbell/Spacepower-Hackathon/issues/15)) and keep the service port at 8000 ([#16](https://github.com/Jvnbell/Spacepower-Hackathon/issues/16)). See [deployment verification and limitations](../README.md#deployment-verification-and-limitations).
