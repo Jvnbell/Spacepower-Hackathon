@@ -15,8 +15,13 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '26'
+      - name: Install from the root workspace lockfile
+        uses: cypress-io/github-action@v7
+        with:
+          runTests: false
       - uses: cypress-io/github-action@v7
         with:
+          install: false
           working-directory: frontend
           build: npm run build
           start: npm run preview -- --host 127.0.0.1 --port 4173 --strictPort

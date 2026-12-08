@@ -1,8 +1,11 @@
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { viteStaticCopy } from 'vite-plugin-static-copy'
 
-const cesium = 'node_modules/cesium/Build/Cesium'
+// npm workspaces hoist cesium to the repo root, so resolve it instead of assuming ./node_modules.
+const cesium = path.join(path.dirname(createRequire(import.meta.url).resolve('cesium')), 'Build/Cesium')
 
 export default defineConfig({
   define: { CESIUM_BASE_URL: JSON.stringify('/cesium') },

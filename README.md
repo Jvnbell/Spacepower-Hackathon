@@ -108,8 +108,10 @@ python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
 In another terminal, from the root, start Vite at http://localhost:5173. It proxies `/api` to port 8000. Use Node.js 26 to match the frontend Docker build and CI.
 
 ```bash
-(cd frontend && npm ci && npm run dev)
+npm ci && npm run dev
 ```
+
+The repository root is an npm workspace over `frontend/`. The single lockfile is the root `package-lock.json`, so run `npm ci` from the root; `npm run dev`, `build`, `lint` and `preview` at the root forward to the frontend. Add or update frontend dependencies with `npm install <package> --workspace frontend` from the root.
 
 Run the backend tests from the root with `(cd backend && ../.venv/bin/python -m pytest -q)`.
 
