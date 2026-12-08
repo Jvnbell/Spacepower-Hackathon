@@ -59,7 +59,7 @@ def _download(name: str, url: str) -> bytes | None:
     try:
         # CelesTrak can stall over IPv6 from some networks; bind IPv4.
         with httpx.Client(transport=httpx.HTTPTransport(local_address="0.0.0.0"), timeout=httpx.Timeout(90, connect=8),
-                          headers={"User-Agent": "space-weather-impact-translator"}) as c:
+                          headers={"User-Agent": "space-weather-impact-modeling"}) as c:
             r = c.get(url)
         r.raise_for_status()
         _error.pop(name, None)

@@ -41,7 +41,7 @@ def _get(name: str) -> tuple[object, str]:
         try:
             # CelesTrak can stall over IPv6 from some networks; bind IPv4.
             with httpx.Client(transport=httpx.HTTPTransport(local_address="0.0.0.0"), timeout=20,
-                              headers={"User-Agent": "space-weather-impact-translator"}) as c:
+                              headers={"User-Agent": "space-weather-impact-modeling"}) as c:
                 r = c.get(FEEDS[name][0])
             r.raise_for_status()
             data = r.json()
