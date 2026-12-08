@@ -10,8 +10,9 @@ body { margin: 0; }
 button { font: inherit; cursor: pointer; }
 .app { display: grid; grid-template-rows: auto auto 1fr; height: 100vh; }
 header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: #0d1117; border-bottom: 1px solid #21262d; }
-header h1 { font-size: 17px; margin: 0; letter-spacing: 0.3px; }
-header h1 small { color: #8b949e; font-weight: 400; margin-left: 8px; font-size: 12px; }
+header .logo { width: 40px; height: 40px; flex: none; }
+header h1 { font-size: 17px; margin: 0; letter-spacing: 0.3px; white-space: nowrap; }
+header h1 small { color: #8b949e; font-weight: 400; margin-left: 8px; font-size: 12px; white-space: normal; }
 .modes { display: flex; gap: 4px; margin-left: 12px; }
 .modes button { white-space: nowrap; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; padding: 6px 12px; border-radius: 6px; }
 .modes button.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
