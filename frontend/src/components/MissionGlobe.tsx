@@ -5,6 +5,7 @@ import { twoline2satrec, propagate, gstime, eciToGeodetic } from 'satellite.js'
 import { fmtTime, type MissionRisk } from '../api'
 import { RISK_COLORS } from './MissionRisk'
 import { hideTip, showTip } from '../tooltip'
+import GlobeZoom, { enableZoom } from './GlobeZoom'
 
 export const OBJECT_COLOR = '#ff0000'
 export const WEATHER_COLOR = '#9b5cff'
@@ -115,6 +116,7 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
   const [w0, w1] = range ?? [NaN, NaN]
   const colaRef = useRef(new WeakMap<Cesium.Entity, string>())
   const viewRef = useRef('')
+  const homeRef = useRef<Cesium.Cartesian3 | null>(null)
   const [picked, setPicked] = useState<{ mid: string; key: string } | null>(null)
   const pickedKey = picked?.mid === m.id ? picked.key : null
   const midRef = useRef(m.id)
@@ -135,6 +137,7 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
     })
     ;(v.cesiumWidget.creditContainer as HTMLElement).style.display = 'none'
     v.scene.globe.enableLighting = false
+    enableZoom(v)
     v.screenSpaceEventHandler.setInputAction((e: { endPosition: Cesium.Cartesian2 }) => {
       const ents = v.scene.drillPick(e.endPosition, 6).map((x) => x.id).filter((x): x is Cesium.Entity => x instanceof Cesium.Entity)
       const ent = ents.find((x) => x.billboard || x.point) ?? ents[0]
@@ -238,7 +241,8 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
       focus = { lon: t.pad_lon, lat: t.pad_lat, alt: t.alt_km * 1000 }
     }
     const view = `${m.id}|${w0}|${w1}`
-    if (focus && view !== viewRef.current) v.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(focus.lon, Math.max(-60, Math.min(60, focus.lat)), Math.max(2.2e7, focus.alt * 3.2)) })
+    if (focus) homeRef.current = Cesium.Cartesian3.fromDegrees(focus.lon, Math.max(-60, Math.min(60, focus.lat)), Math.max(2.2e7, focus.alt * 3.2))
+    if (focus && view !== viewRef.current) v.camera.setView({ destination: homeRef.current! })
     viewRef.current = view
   }, [m, w0, w1, pickedKey])
 
@@ -248,6 +252,7 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
   return (
     <div className="panel risk-globe">
       <div className="globe" ref={el}>
+        <GlobeZoom viewer={viewer} onReset={() => homeRef.current && viewer.current?.camera.flyTo({ destination: homeRef.current, duration: 0.6 })} />
         {t && (
           <div className="globe-key">
             <div className="key-col" data-tip={`Object COLA: other satellites and debris. Always red diamonds; the ring color and size show the level.\n${m.objects.summary}`}>

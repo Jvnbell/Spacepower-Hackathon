@@ -191,3 +191,6 @@ button[data-tip], a[data-tip], tr[data-tip], .risk-row[data-tip], .phase[data-ti
 .tle-refresh > span { display: flex; flex-direction: column; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .tle-refresh small { font-size: 11px; }
 .tle-refresh button:disabled { opacity: 0.6; cursor: wait; }
+.globe-zoom { position: absolute; z-index: 3; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.globe-zoom button { width: 30px; height: 30px; padding: 0; font-size: 18px; line-height: 1; background: #0d1117e0; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; }
+.globe-zoom button:hover { background: #21262d; }

@@ -4,6 +4,9 @@ import 'cesium/Build/Cesium/Widgets/widgets.css'
 import { twoline2satrec, propagate, gstime, eciToGeodetic, type SatRec } from 'satellite.js'
 import { LEVELS, sevColor, type AssetState, type CatalogAsset, type DeploymentAsset } from '../api'
 import { hideTip, showTip } from '../tooltip'
+import GlobeZoom, { enableZoom } from './GlobeZoom'
+
+const HOME = Cesium.Cartesian3.fromDegrees(-75, 15, 5.2e7)
 
 type Props = {
   catalog: CatalogAsset[]
@@ -51,7 +54,8 @@ export default function Globe({ catalog, states, deployment, selected, onSelect 
     })
     ;(v.cesiumWidget.creditContainer as HTMLElement).style.display = 'none'
     v.scene.globe.enableLighting = false
-    v.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(-75, 15, 5.2e7) })
+    enableZoom(v)
+    v.camera.setView({ destination: HOME })
     v.screenSpaceEventHandler.setInputAction((e: { position: Cesium.Cartesian2 }) => {
       const picked = v.scene.pick(e.position)
       const id = picked?.id?.id as string | undefined
@@ -122,5 +126,5 @@ export default function Globe({ catalog, states, deployment, selected, onSelect 
     }
   }, [catalog, states, deployment, selected])
 
-  return <div ref={el} className="globe" />
+  return <div ref={el} className="globe"><GlobeZoom viewer={viewer} onReset={() => viewer.current?.camera.flyTo({ destination: HOME, duration: 0.6 })} /></div>
 }
