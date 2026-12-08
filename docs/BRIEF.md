@@ -13,7 +13,7 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 
 ## What it does
 
-- Opens on **Mission risk**, where watch officers can triage satellites and upcoming launches using separate collision-avoidance and space-weather checks. The combined rating is the higher available rating; a missing check is called out rather than treated as a clean result.
+- Opens on **Mission risk**, where operators can triage satellites and launches using separate collision-avoidance and weather checks. For satellites, a selectable window filters approach ratings and globe tracks, and the closest HIGH encounter can prompt a maneuver-coordination recommendation. The constellation view separately summarizes cross-operator approaches from the active catalog.
 - Shows NOAA SWPC observations and the 3-day forecast. The dashboard requests a live assessment every five minutes, and the API caches each feed in memory for five minutes.
 - Produces six mission lines (PNT, HF, SATCOM/GEO health, sensors, orbit prediction/custody, human spaceflight), each with a severity, impact, recommended action, reasoning, inputs and sources.
 - Computes thermospheric density for each low-orbit asset with NRLMSIS 2.1 and turns it into extra altitude loss and along-track prediction error.
@@ -21,6 +21,7 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 - Adds provisional Kyoto Dst and NOAA GloTEC measurements to live context, including an estimated uncorrected GPS L1 vertical range delay. Neither dataset changes the severity rules.
 - Replays curated storms or 1–14 days of CelesTrak historical Kp/ap/F10.7 where the archive has coverage, and runs what-if scenarios.
 - Compares launch courses of action for low-altitude deployments: proceed, slip, raise insertion altitude, or proceed with drag mitigation. It combines Launch Library 2 schedules with NOAA forecasts and screens recently launched objects using CelesTrak orbital elements.
+- Adds a rules-based launch **Go/No-Go** briefing with evaluation checkpoints and a phase timeline, including weather hazards outside the drag assessment such as avionics upsets and transfer-orbit charging.
 - Writes an operator brief using the rules engine by default. An optional OpenAI-compatible endpoint can turn assessment facts into a narrative without changing the assessment.
 - Records operator approvals and rejections in an append-only JSONL audit log rather than executing the recommendations.
 
@@ -30,7 +31,7 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 - **Starlink 2022 launch planning:** the historical planner compares proceeding as planned with alternative windows and insertion altitudes. This is a hindsight demonstration using archived observations, not evidence that the tool could have forecast the same result before launch.
 - **Gannon storm 2024 replay:** at Kp 9, PNT and orbit prediction reach SEVERE; HF reaches HIGH on geomagnetic inputs alone because the archive has no flare or proton measurements.
 - **Explainability:** every line lists its inputs and sources, so an operator or instructor can check the reasoning.
-- **Collision avoidance:** Mission risk shows the method, time and limits for reported approaches, with a globe for context. A launch's object rating measures crowding near its assumed insertion altitude; it does not predict an encounter along a launch trajectory.
+- **Collision avoidance:** Mission risk shows the method, time and limits for reported approaches, with a globe for context. Public status and propulsion data inform who might be able to maneuver, not whether a specific burn is safe or possible. Prelaunch crowding does not predict an encounter along a launch trajectory.
 - **Training use:** replay and what-if modes let instructors run the same storm for a class and compare decisions against the tool's recommendations in the audit log.
 
 ## Transition readiness
@@ -42,9 +43,11 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 | AI posture | Deterministic rules engine by default; optional OpenAI-compatible endpoint receives assessment inputs and results, not audit entries |
 | Human oversight | Operators can approve or reject recommendations; the append-only log records operator and context and persists in the Compose `audit` volume |
 | Packaging | Single Docker image (`Dockerfile-local`, Node 26 build stage and Python 3.12 runtime), non-root user, health check; Docker Compose with optional Ollama |
-| Maintainability | Pinned Python dependencies; backend tests cover scales, drag, replay, launch COAs, and conjunction screening; Cypress checks observed and forecast Kp displays using fixtures |
+| Maintainability | Pinned Python dependencies; backend tests cover scales, drag, replay, launch COAs and briefings, and individual and constellation screening logic; Cypress checks observed and forecast Kp displays using fixtures |
 | Path | Harden image on an approved base (for example, Iron Bank), add CAC/SSO and role-based access, point feeds at internal mirrors of NOAA/557 WW products, then operational test on an enterprise network |
 
 ## Limitations
 
 See [Mission risk](../README.md#mission-risk-combined-cola-and-space-weather), [Historical replay](../README.md#historical-replay), [Launch COAs](../README.md#launch-coas), and [Limitations](../README.md#limitations) in the README. Severity thresholds are prototype values. Public element sets and cached feeds may be stale, and the SGP4 fallback excludes debris and rocket bodies and does not estimate collision probability. Confirm any potential encounter with an official conjunction message or the launch provider; neither a clear screen nor a crowding rating is a clearance. Launch recommendations also depend on modeled insertion orbits, exposure times, and forecast coverage.
+
+The launch weather call is not range authorization. The Starlink briefing's checkpoint calls use archive persistence, not an issued forecast. Constellation pair counts are screening estimates, and a missing, invalid, or incomplete screen must not be treated as clear.
