@@ -13,7 +13,7 @@ function Badge({ label, big }: { label: string; big?: boolean }) {
 function Part({ title, p }: { title: string; p: RiskPart }) {
   return (
     <div className="risk-part">
-      <div className="risk-part-head"><b data-tip={title.startsWith('Other') ? 'Object COLA: close approaches with other catalogued satellites and debris (CelesTrak SOCRATES or SGP4 screening). Magenta on the globe.' : 'Space weather: drag, radiation, charging, comms and GNSS effects from NOAA observations and forecasts. Blue on the globe.'}>{title}</b><Badge label={p.label} /></div>
+      <div className="risk-part-head"><b data-tip={title.startsWith('Other') ? 'Object COLA: close approaches with other catalogued satellites and debris (CelesTrak SOCRATES or SGP4 screening). Magenta on the globe.' : 'Space weather: drag, radiation, charging, comms and GNSS effects from NOAA observations and forecasts. Purple on the globe.'}>{title}</b><Badge label={p.label} /></div>
       <p>{p.summary}</p>
     </div>
   )
@@ -68,7 +68,7 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
           </div>
           <div className="risk-toggles">
             <button className="risk-toggle" onClick={() => setDetails(!details)} data-tip="Methods, data sources, every close approach and the rating thresholds">{details ? 'Hide details' : 'Details: data, method and limits'}</button>
-            <button className="risk-toggle" onClick={() => setGlobe(!globe)} data-tip="3D view: object COLAs in magenta, space weather in blue">{globe ? 'Hide globe' : 'Show globe'}</button>
+            <button className="risk-toggle" onClick={() => setGlobe(!globe)} data-tip="3D view: object COLAs in magenta, space weather in purple">{globe ? 'Hide globe' : 'Show globe'}</button>
           </div>
           {globe && <MissionGlobe m={m} />}
           {details && (
