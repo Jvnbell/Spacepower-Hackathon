@@ -51,6 +51,17 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
+LLM endpoint: explicit value, else the in-cluster Ollama service, else empty (rules template).
+*/}}
+{{- define "chart.llmBaseUrl" -}}
+{{- if .Values.llm.baseUrl }}
+{{- .Values.llm.baseUrl }}
+{{- else if .Values.ollama.enabled }}
+{{- printf "http://%s-ollama:11434/v1" (include "chart.fullname" .) }}
+{{- end }}
+{{- end }}
+
+{{/*
 Create the name of the service account to use
 */}}
 {{- define "chart.serviceAccountName" -}}

@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/data/audit/
+backend/data/live_cache/glotec_index.json

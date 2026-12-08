@@ -1,10 +1,23 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ printf "%s-configmap" .Chart.Name }}
+  name: {{ include "chart.fullname" . }}
   labels:
-    app: {{ .Release.Name }}
+    {{- include "chart.labels" . | nindent 4 }}
 data:
   TZ: UTC
-  NODE_TLS_REJECT_UNAUTHORIZED: "0"
-  CODI_API: "https://codi.rad.spaceforce.mil"
+  OFFLINE: {{ .Values.config.offline | quote }}
+  {{- with .Values.config.swpcBaseUrl }}
+  SWPC_BASE_URL: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.celestrakBaseUrl }}
+  CELESTRAK_BASE_URL: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.ll2BaseUrl }}
+  LL2_BASE_URL: {{ . | quote }}
+  {{- end }}
+  {{- with include "chart.llmBaseUrl" . }}
+  LLM_BASE_URL: {{ . | quote }}
+  {{- end }}
+  LLM_MODEL: {{ .Values.llm.model | quote }}
+  LLM_TIMEOUT_S: {{ .Values.llm.timeoutSeconds | quote }}

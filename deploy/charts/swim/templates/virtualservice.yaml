@@ -1,7 +1,4 @@
-{{- if .Values.ingress.enabled -}}
-{{- $fullName := include "chart.fullname" . -}}
-{{- $svcPort := .Values.service.port -}}
-{{- end }}
+{{- if .Values.ingress.enabled }}
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
@@ -23,3 +20,4 @@ spec:
         host: {{ include "chart.fullname" . }}
         port:
           number: {{ .Values.service.port }}
+{{- end }}
