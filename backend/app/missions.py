@@ -50,7 +50,7 @@ def weather_for_asset(nid: int, now_a: dict, peak_a: dict | None, peak_time: str
         if drag and any(m["id"] == "orbit" for m in lines):
             effects[[m["id"] for m in lines if m["id"] in PLAIN].index("orbit")] += f" (about {drag['track_error_24h_km']:.0f} km of drift per day)"
         text = f"Space weather {'affects' if when == 'now' else 'is forecast to affect'} this satellite {when}: {'; '.join(effects) or 'effects are possible'} ({cond})."
-    return _part(lvl, text, when=when, lines=[{"id": m["id"], "mission": m["mission"], "level": m["level"], "impact": m["impact"], "action": m["action"]} for m in lines],
+    return _part(lvl, text, when=when, kp=env["kp"], lines=[{"id": m["id"], "mission": m["mission"], "level": m["level"], "impact": m["impact"], "action": m["action"]} for m in lines],
                  method="NOAA SWPC observations and 3-day forecast, NOAA scales, NRLMSIS 2.1 drag model")
 
 
@@ -72,7 +72,7 @@ def weather_for_launch(l: dict, series: list[dict], env: dict, now: datetime) ->
         text = (f"A geomagnetic disturbance (peak Kp {ev['kp_max']:.1f}) is forecast during the first 72 hours on orbit. At the planned "
                 f"{ev['alt_km']:.0f} km the air would be {(ev['density_ratio'] - 1) * 100:.0f}% denser than on a quiet day, "
                 f"about {ev['track_error_24h_km']:.0f} km of unplanned drift per day.{soft}")
-    return _part(lvl, text, method=method, eval=ev)
+    return _part(lvl, text, method=method, eval=ev, kp=ev["kp_max"])
 
 
 def combine(kind: str, name: str, objects: dict, weather: dict) -> dict:
