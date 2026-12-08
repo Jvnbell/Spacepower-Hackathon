@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import audit, coa, events, history, launches, sources
+from . import audit, coa, cola, events, history, launches, missions, sources
 from .assets import catalog
 from .brief import llm_brief, llm_configured, template_brief
 from .impacts import assess
@@ -132,7 +132,7 @@ def decisions():
 @app.get("/api/sources")
 def source_status():
     history.refresh()
-    return {"noaa": sources.source_health(), "launch": launches.source_health() + [history.source_health()]}
+    return {"noaa": sources.source_health(), "launch": launches.source_health() + [history.source_health()] + cola.source_health()}
 
 
 @app.get("/api/history/range")
@@ -144,6 +144,11 @@ def history_range():
 @app.get("/api/alerts")
 def noaa_alerts():
     return sources.alerts()
+
+
+@app.get("/api/missions")
+def mission_board():
+    return missions.board()
 
 
 @app.get("/api/launches")

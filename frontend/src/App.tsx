@@ -3,15 +3,16 @@ import Globe from './components/Globe'
 import Timeline, { type TPoint } from './components/Timeline'
 import MissionBoard from './components/MissionBoard'
 import Conditions from './components/Conditions'
+import MissionRisk from './components/MissionRisk'
 import CoaBoard from './components/CoaBoard'
 import { LaunchBoard, RecentObjects, STARLINK_ID } from './components/LaunchBoard'
 import { Alerts, SourceHealth } from './components/Sources'
 import {
-  api, coaApi, fmtTime, LEVELS, SEV_COLORS, sevColor,
+  api, coaApi, missionApi, type MissionBoardData, fmtTime, LEVELS, SEV_COLORS, sevColor,
   type Alert, type Assessment, type CatalogAsset, type Coa, type CoaParams, type CoaResult, type LaunchRow, type RecentGroup, type SourceStatus, type Decision, type EventMeta, type Live, type Mission, type Timeline as TL, type WhatIfInput,
 } from './api'
 
-type Mode = 'coa' | 'live' | 'replay' | 'whatif'
+type Mode = 'risk' | 'coa' | 'live' | 'replay' | 'whatif'
 
 const FLARES: [string, number | null][] = [['Live', null], ['None (B)', 1e-7], ['M1', 1e-5], ['M5', 5e-5], ['X1', 1e-4], ['X10', 1e-3]]
 const PROTONS: [string, number | null][] = [['Live', null], ['Background', 0.3], ['S1 (10 pfu)', 10], ['S2 (100)', 100], ['S3 (1,000)', 1e3], ['S4 (10,000)', 1e4]]
@@ -30,7 +31,9 @@ function Picker({ label, options, value, onChange }: { label: string; options: [
 }
 
 export default function App() {
-  const [mode, setMode] = useState<Mode>('coa')
+  const [board, setBoard] = useState<MissionBoardData | null>(null)
+  const [boardErr, setBoardErr] = useState<string | null>(null)
+  const [mode, setMode] = useState<Mode>('risk')
   const [catalog, setCatalog] = useState<CatalogAsset[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [events, setEvents] = useState<EventMeta[]>([])
@@ -61,6 +64,7 @@ export default function App() {
   const [alerts, setAlerts] = useState<Alert[]>([])
 
   useEffect(() => {
+    missionApi.board().then(setBoard).catch((e) => setBoardErr(`Mission risk unavailable: ${e}`))
     coaApi.launches().then(setLaunchRows).catch((e) => setError(String(e)))
     coaApi.recent().then(setRecent).catch(() => {})
     coaApi.sources().then(setSrcs).catch(() => {})
@@ -122,7 +126,7 @@ export default function App() {
 
   useEffect(() => { setAiBrief(null) }, [mode, index, eventId, wi])
 
-  const current: Assessment | null = mode === 'live' || mode === 'coa' ? live : mode === 'replay' ? step : wiResult
+  const current: Assessment | null = mode === 'live' || mode === 'coa' || mode === 'risk' ? live : mode === 'replay' ? step : wiResult
   const context = mode === 'coa' ? `coa:${launchSel}` : mode === 'live' ? 'live' : mode === 'replay' ? `replay:${eventId}:${index}` : `whatif:${JSON.stringify(wi)}`
   const ctxDecisions = decisions[context] || {}
 
@@ -187,9 +191,9 @@ export default function App() {
       <header>
         <h1>Space Weather Impact Translator<small>observations + forecasts → mission impact → action</small></h1>
         <div className="modes">
-          {(['coa', 'live', 'replay', 'whatif'] as Mode[]).map((m) => (
+          {(['risk', 'coa', 'live', 'replay', 'whatif'] as Mode[]).map((m) => (
             <button key={m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)}>
-              {m === 'coa' ? 'Launch COAs' : m === 'live' ? 'Live (NOAA)' : m === 'replay' ? 'Historical replay' : 'What-if'}
+              {m === 'risk' ? 'Mission risk' : m === 'coa' ? 'Launch COAs' : m === 'live' ? 'Live (NOAA)' : m === 'replay' ? 'Historical replay' : 'What-if'}
             </button>
           ))}
         </div>
@@ -202,7 +206,7 @@ export default function App() {
         <div className="partial">Partial data: {[...(live.env.missing ?? []).map((m) => `${m} unavailable`), ...(live.env.assumed ?? []).map((a) => `assumed ${a}`)].join(' · ')}. Affected values show n/a, never nominal.</div>
       ) : null}
       {error && <div className="error">{error}</div>}
-      <main>
+      {mode === 'risk' ? <MissionRisk data={board} error={boardErr} onOpenLaunch={(id) => { setCoaParams({}); setLaunchSel(id); setMode('coa') }} /> : <main>
         <section className="left">
           {mode === 'coa' ? <LaunchBoard rows={launchRows} selected={launchSel} onSelect={(id) => { setCoaParams({}); setLaunchSel(id) }} /> : <div className="globe-wrap">
             <Globe catalog={catalog} states={current?.assets ?? []} deployment={deployment} selected={selected} onSelect={setSelected} />
@@ -347,7 +351,7 @@ export default function App() {
             </>
           ) : <div className="loading">Loading assessment…</div>}
         </section>
-      </main>
+      </main>}
     </div>
   )
 }

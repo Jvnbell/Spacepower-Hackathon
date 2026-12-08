@@ -92,6 +92,18 @@ Choose a curated GFZ event (Starlink 2022 or Gannon 2024) or a CelesTrak preset 
 
 CelesTrak presets and custom replays mark the peak Kp and show overall mission risk without a deployment asset. The deployment-specific drag flag and launch COA replay require a scenario with a deployment asset, such as Starlink 2022.
 
+## Mission risk (combined COLA and space weather)
+
+The app opens on **Mission risk**. Pick a satellite on orbit or an upcoming launch; the banner names the selected mission, shows one combined rating (HIGH, MEDIUM, LOW, NONE/NEGLIGIBLE, or NOT ASSESSED) and says in plain language what was found and why. **Details** holds the approach table, methods and thresholds.
+
+- **Combined risk** is the higher of two checks: other objects and space weather. A check with no data reads NOT ASSESSED, never NONE.
+- **Other objects, satellites:** the [CelesTrak SOCRATES](https://celestrak.org/SOCRATES/) 7-day close-approach list (miss distance and maximum probability) when it is reachable or cached. Otherwise the app propagates the satellite against the CelesTrak active-satellite catalog with SGP4 for 72 h. That fallback gives miss distance only, no collision probability, and does not include debris or rocket bodies. Docked and formation-flying objects (relative speed under 10 m/s) are ignored.
+- **Other objects, launches:** no orbit exists before launch, so no intersect is predicted. The app counts active satellites crossing the assumed insertion altitude within 25 km. This crowding rating is capped at MEDIUM.
+- **Space weather:** satellites use the existing mission lines now and at the 3-day forecast peak; launches use the NRLMSIS drag check over the first 72 h on orbit. NOMINAL/WATCH/ELEVATED/HIGH-or-SEVERE map to NONE/LOW/MEDIUM/HIGH.
+- **Thresholds** (in `backend/app/cola.py` and `backend/app/missions.py`) are prototype screening values. This is not a substitute for official conjunction data messages or a launch provider's collision-avoidance screening.
+
+SOCRATES and the active catalog are cached in `backend/data/cola_cache/` and refreshed at most every 8 hours. The bundled snapshot is dated; the Details panel and `/api/sources` show its download time.
+
 ## Launch COAs
 
 **Launch COAs** opens by default with the Starlink Group 4-7 replay selected. Choose an upcoming launch to see its Kp exposure timeline, ranked options, and assumptions. For applicable upcoming launches, you can override insertion altitude, exposure time before orbit raising (default 72 h), and ballistic coefficient. Approve or reject a feasible option to record the decision in the audit log.
@@ -135,6 +147,7 @@ Severity levels: NOMINAL, WATCH, ELEVATED, HIGH, SEVERE.
 | Ionosphere (GPS context) | [NOAA SWPC GloTEC](https://services.swpc.noaa.gov/products/glotec/geojson_2d_urt.json): peak and median vertical TEC, peak location, and estimated GPS L1 vertical range delay |
 | Upcoming and recent launches | Launch Library 2 (`ll.thespacedevs.com`) |
 | Recently launched objects | CelesTrak GP `GROUP=last-30-days` |
+| Close approaches | [CelesTrak SOCRATES](https://celestrak.org/SOCRATES/) `sort-minRange.csv`; fallback: CelesTrak GP `GROUP=active` with own SGP4 screening |
 
 The dashboard requests live assessments every five minutes. The backend caches NOAA feeds in memory for five minutes and saves successful responses to `backend/data/live_cache/`. The repository includes `dst.json` and a `tec.json` summary: when the live GloTEC index is available, the app fetches its latest map and stores only the summary, not the full grid. Launch Library 2 and CelesTrak object responses are stored in `backend/data/launch_cache/` and reused for one and three hours, respectively, before another online fetch.
 

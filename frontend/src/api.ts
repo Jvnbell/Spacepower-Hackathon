@@ -125,3 +125,17 @@ export const coaApi = {
   recent: () => req<RecentGroup[]>('/api/recent-objects'),
   historyRange: () => req<{ start: string | null; end: string | null; max_days: number; source: string }>('/api/history/range'),
 }
+
+export type Approach = { other_id: number; other: string; tca: string; range_km: number; speed_km_s: number; max_prob: number | null }
+export type RiskPart = {
+  level: number | null; label: string; summary: string; method?: string; note?: string
+  approaches?: Approach[]
+  lines?: { id: string; mission: string; level: string; impact: string; action: string }[]
+  eval?: CoaEval
+}
+export type MissionRisk = {
+  id: string; kind: 'satellite' | 'launch'; name: string; subtitle: string; net?: string
+  level: number | null; label: string; why: string; action: string; objects: RiskPart; weather: RiskPart
+}
+export type MissionBoardData = { generated_at: string; missions: MissionRisk[]; thresholds: string[] }
+export const missionApi = { board: () => req<MissionBoardData>('/api/missions') }

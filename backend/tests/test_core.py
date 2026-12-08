@@ -159,3 +159,91 @@ def test_llm_facts_only_active_missions_without_sources():
     f = llm_facts(a)
     assert [m["mission"] for m in f["missions"]] == ["HF"]
     assert f["missions"][0]["inputs"] == [{"name": "Kp", "value": 5, "unit": ""}]
+
+
+# --- COLA / combined mission risk ---
+from datetime import datetime, timezone
+
+from sgp4.api import Satrec
+
+from app import cola, missions
+
+SOC = """NORAD_CAT_ID_1,OBJECT_NAME_1,DSE_1,NORAD_CAT_ID_2,OBJECT_NAME_2,DSE_2,TCA,TCA_RANGE,TCA_RELATIVE_SPEED,MAX_PROB,DILUTION
+25544,ISS (ZARYA) [+],3.2,100882,CREW DRAGON 13 [+],3.2,2026-12-09 18:34:08.648,0.002,0.000,1.000E+00,0.000
+20580,HST [+],2.1,55555,STARLINK-X [+],2.1,2026-12-11 04:36:00.000,0.300,12.000,7.000E-03,0.050
+99999,OTHER [+],2.1,55556,DEB [-],2.1,2026-12-11 04:36:00.000,0.100,12.000,7.000E-03,0.050
+"""
+
+
+def _ap(r, p):
+    return [{"range_km": r, "max_prob": p}]
+
+
+def test_socrates_parse_keeps_only_tracked_objects():
+    rows = cola.reduce_socrates(SOC, {25544, 20580})["rows"]
+    assert len(rows) == 2 and {r["a"] for r in rows} == {25544, 20580}
+
+
+def test_docked_objects_are_not_a_conjunction(monkeypatch):
+    monkeypatch.setattr(cola, "socrates", lambda ids: {**cola.reduce_socrates(SOC, ids), "fetched_at": "2026-12-08T00:00:00+00:00"})
+    now = datetime(2026, 12, 8, tzinfo=timezone.utc)
+    iss = cola.for_object({"norad_id": 25544, "name": "ISS"}, {25544, 20580}, now)
+    hst = cola.for_object({"norad_id": 20580, "name": "HST"}, {25544, 20580}, now)
+    assert iss["label"] == "NONE" and hst["label"] == "HIGH"
+    assert "STARLINK-X" in hst["summary"] and "0.3 km" in hst["summary"]
+
+
+def test_cola_thresholds():
+    assert cola.level_for([]) == 0
+    assert cola.level_for(_ap(4.0, 1e-7)) == 1
+    assert cola.level_for(_ap(0.5, 1e-7)) == 2
+    assert cola.level_for(_ap(4.0, 1e-3)) == 2
+    assert cola.level_for(_ap(0.5, 1e-3)) == 3
+    assert cola.level_for(_ap(2.0, None)) == 2 and cola.level_for(_ap(0.5, None)) == 3
+
+
+L1 = "1 25544U 98067A   26340.50000000  .00010000  00000-0  18000-3 0  9990"
+L2 = "2 25544  51.6400 100.0000 0005000  90.0000 270.0000 15.50000000    10"
+L2X = "2 99998  97.0000 100.0000 0005000  90.0000 270.0000 15.50000000    10"
+
+
+def _cat(recs):
+    sats = [Satrec.twoline2rv(a, b) for _, a, b in recs]
+    import numpy as np
+    return {"sats": sats, "names": [n for n, _, _ in recs], "ids": np.array([s.satnum for s in sats]),
+            "perigee": np.array([400.0] * len(sats)), "apogee": np.array([420.0] * len(sats)), "fetched_at": "2026-12-06T00:00:00+00:00", "median_epoch_jd": 2461381.0}
+
+
+def test_sgp4_fallback_finds_crossing_orbit_and_has_no_probability(monkeypatch):
+    cat = _cat([("CROSSER", L1.replace("25544U", "99998U"), L2X)])
+    monkeypatch.setattr(cola, "socrates", lambda ids: None)
+    monkeypatch.setattr(cola, "active_catalog", lambda: cat)
+    cola._screen_memo.clear()
+    r = cola.for_object({"norad_id": 25544, "name": "ISS", "line1": L1, "line2": L2}, set(), datetime(2026, 12, 6, 12, tzinfo=timezone.utc))
+    assert "SGP4" in r["method"] and r["approaches"] and r["approaches"][0]["max_prob"] is None
+    assert r["approaches"][0]["other"] == "CROSSER" and r["level"] >= 1
+
+
+def test_no_data_is_not_assessed_never_none(monkeypatch):
+    monkeypatch.setattr(cola, "socrates", lambda ids: None)
+    monkeypatch.setattr(cola, "active_catalog", lambda: None)
+    assert cola.for_object({"norad_id": 1, "name": "X", "line1": L1, "line2": L2}, set())["level"] is None
+    assert cola.for_launch(400)["level"] is None and cola.for_launch(None)["level"] is None
+
+
+def test_launch_crowding_is_capped_and_not_called_an_intersect(monkeypatch):
+    import numpy as np
+    monkeypatch.setattr(cola, "active_catalog", lambda: {"perigee": np.full(5000, 495.0), "apogee": np.full(5000, 505.0), "fetched_at": "2026-12-06T00:00:00+00:00"})
+    r = cola.for_launch(500)
+    assert r["label"] == "MEDIUM" and "No specific intersect" in r["summary"]
+    assert cola.for_launch(900)["label"] == "NONE"
+
+
+def test_combined_is_higher_of_two_and_says_why():
+    hi, lo, na = missions._part(3, "x"), missions._part(1, "y"), missions._part(None, "z")
+    c = missions.combine("satellite", "S", hi, lo)
+    assert c["label"] == "HIGH" and "other objects" in c["why"]
+    c = missions.combine("launch", "L", na, lo)
+    assert c["label"] == "LOW" and "other objects could not be assessed" in c["why"]
+    assert missions.combine("launch", "L", na, na)["label"] == "NOT ASSESSED"
+    assert missions.combine("satellite", "S", missions._part(0, ""), missions._part(0, ""))["label"] == "NONE"
