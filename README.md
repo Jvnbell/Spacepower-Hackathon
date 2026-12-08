@@ -21,7 +21,7 @@ The same application code deploys two ways from this branch:
 | Method | Files | Image |
 |---|---|---|
 | Docker Compose (laptop, local demo) | `docker-compose.yml`, `Dockerfile-local` | Public `node:26` build stage and `python:3.12-slim` runtime |
-| Kubernetes with Helm (DevSecOps pipeline) | `deploy/charts/swim`, `deploy/targets`, `Dockerfile` | Iron Bank nodejs26 build stage and python v3.10.21 runtime |
+| Kubernetes (Helm or Kustomize rendering the Helm chart) | `deploy/charts/swim`, `deploy/targets`, `Dockerfile` | Iron Bank nodejs26 build stage and Python v3.10.21 runtime |
 
 Both serve the UI and API from a single container on port 8000.
 
@@ -49,33 +49,52 @@ With `LLM_BASE_URL` set, **Generate brief** uses the configured OpenAI-compatibl
 
 ### Kubernetes with Helm
 
-Kubernetes with Helm (chart in `deploy/charts/swim`). The DevSecOps pipeline builds the image from `Dockerfile` (not `Dockerfile-local`) and deploys the chart. Both build stages pull Iron Bank images (nodejs26, python v3.10.21) through the proxy at `registry.uds.orch.rad.spaceforce.mil/ib-proxy/`, which is reachable only from the pipeline network, so the image cannot be built on a machine outside it. To build by hand from inside that network:
+For a Kubernetes deployment, build and publish the image from `Dockerfile` (not `Dockerfile-local`) in an environment with access to the UDS Iron Bank proxy at `registry.uds.orch.rad.spaceforce.mil/ib-proxy/`. Both stages pull their base images through that proxy. Set `REGISTRY` to your target registry and repository prefix:
 
 ```bash
-docker build -t <registry>/spacepower-hackathon:0.1.0 .
-docker push <registry>/spacepower-hackathon:0.1.0
+docker build -t "${REGISTRY}/spacepower-hackathon:0.1.0" .
+docker push "${REGISTRY}/spacepower-hackathon:0.1.0"
 ```
 
-Install the chart:
+Install the chart in a dedicated namespace:
 
 ```bash
 helm upgrade --install swim deploy/charts/swim \
-  --set image.repository=<registry>/spacepower-hackathon --set image.tag=0.1.0
+  --namespace swim --create-namespace \
+  --set image.repository="${REGISTRY}/spacepower-hackathon" --set-string image.tag=0.1.0
 ```
 
-The chart creates a Deployment, a ClusterIP Service on port 8000, a ConfigMap for settings, a PersistentVolumeClaim for the audit log, and an Istio VirtualService for `ingress.host`. On a cluster without Istio add `--set ingress.enabled=false` and reach the app with `kubectl port-forward svc/swim 8000:8000`, then open http://localhost:8000. The `deploy/targets` Kustomize overlays render the same chart per environment (`kustomize build --enable-helm --load-restrictor LoadRestrictionsNone deploy/targets/dev/beta`).
+The chart creates a Deployment, a ClusterIP Service on port 8000, a ConfigMap, a ServiceAccount, an audit PVC, and an Istio VirtualService by default. The VirtualService uses `ingress.host` and `ingress.gateway`. On a cluster without Istio, add `--set ingress.enabled=false` to the install command, run `kubectl -n swim port-forward svc/swim 8000:8000`, then open http://localhost:8000. The app probes use `/api/health`.
 
 To use the snapshots bundled in the image instead of contacting NOAA, Launch Library 2, or CelesTrak, add `--set config.offline=1`.
 
 The operator brief is deterministic by default. To run the optional Ollama model server in the cluster:
 
 ```bash
-helm upgrade --install swim deploy/charts/swim --reuse-values --set ollama.enabled=true
+helm upgrade swim deploy/charts/swim --namespace swim --reuse-values --set ollama.enabled=true
 ```
 
-This adds an Ollama Deployment, Service and model volume, pulls `llm.model` (default `llama3.2:3b`) when the pod starts, and points the app at it. On a disconnected cluster set `ollama.pullModel=false` and pre-load the model volume. To use an external endpoint instead, set `llm.baseUrl`, `llm.model`, and `llm.existingSecret` (a Secret with key `LLM_API_KEY`) if it requires authentication.
+This adds an Ollama Deployment, Service and model volume, pulls `llm.model` (default `llama3.2:3b`) when the pod starts, and points the app at it unless `llm.baseUrl` is set. On a disconnected cluster set `ollama.pullModel=false` and pre-load the model volume. To use an external endpoint instead, leave `ollama.enabled=false` and set `llm.baseUrl` and `llm.model`; if it requires authentication, set `llm.existingSecret` to a Secret in the release namespace with key `LLM_API_KEY`.
 
 The brief behaves as described under Docker Compose; the chart sets `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S` from the `llm.*` values.
+
+Set overrides with `--set` or a values file (`-f`); see the [chart defaults](deploy/charts/swim/values.yaml). `autoscaling.enabled=true` renders a HorizontalPodAutoscaler with configurable replica bounds and CPU target. Keep a single app replica with the default persistence: the audit log is one file on a ReadWriteOnce volume, not a multi-replica audit store.
+
+#### Kustomize targets
+
+`deploy/targets/dev/` contains `beta`, `staging`, `uds-beta`, and `uds-staging`. Each renders the same chart with its release name, ingress host, and image pull secret; the UDS variants select the Istio tenant gateway. For example:
+
+```bash
+kustomize build --enable-helm --load-restrictor LoadRestrictionsNone deploy/targets/dev/uds-beta
+```
+
+The rendered manifests use the placeholder image `app:0.1.0` and do not set a namespace. The deployment pipeline must supply both the published image reference and the target namespace before applying them. It must also provide the referenced pull secret (`uds-registry-secret`) and, when ingress is enabled, the Istio resources.
+
+#### Deployment verification and limitations
+
+- [QA at `53fa7d4`](https://github.com/Jvnbell/Spacepower-Hackathon/commit/53fa7d4cbc33dac363d588a0cc452932b33cd90c#commitcomment-214184511) verified Helm lint/template with defaults and Ollama, HPA, and external-LLM overrides; all four Kustomize builds passed schema validation for five Kubernetes resources each (Istio VirtualService skipped). With the `Dockerfile-local` image, the kind deployment reached Ready, the audit claim bound, and both the UI and `/api/health` returned HTTP 200. Docker Compose also came up healthy.
+- QA did not verify the Iron Bank image build (registry TLS hostname mismatch through the QA proxy), the deployment pipeline, UDS/Istio routing, or Ollama startup. The kind check confirmed that the claim bound, not that audit records persisted: the chart mounts at the Iron Bank path, whereas `Dockerfile-local` uses a different audit path.
+- Use **one Helm release per namespace**: the ConfigMap name uses the chart name, so two releases collide ([#15](https://github.com/Jvnbell/Spacepower-Hackathon/issues/15)). Keep **`service.port=8000`**: changing it moves the probe port but not the Uvicorn listener ([#16](https://github.com/Jvnbell/Spacepower-Hackathon/issues/16)).
 
 ### Development
 
@@ -146,6 +165,19 @@ flowchart LR
     UI -->|Operator approve / reject| Decisions["Decisions API"]
     Decisions --> Audit["Append-only JSONL audit log"]
     Audit -->|Recent decisions via API| UI
+    subgraph Deployment["Deployment"]
+        Local["Dockerfile-local"] --> Compose["Docker Compose"]
+        IB["Iron Bank Dockerfile"] --> Kube["Kubernetes app Deployment"]
+        Targets["Four Kustomize targets"] -->|Render| Chart["Helm chart"]
+        Chart --> Kube
+        Chart -->|If ingress enabled| Route["Istio VirtualService"]
+        Chart --> Service["Kubernetes Service"]
+        Route --> Service
+        Service --> Kube
+    end
+    Compose -->|UI and API on port 8000| UI
+    Kube -->|UI and API on port 8000| UI
+    Audit --> Storage["Compose volume or Helm audit PVC with chart image"]
 ```
 
 The same mission rules assess live conditions, historical replay, and what-if inputs. At the live forecast peak, the API substitutes forecast Kp and derived ap while keeping the other weather inputs from the current assessment. Dst and GloTEC provide context only: neither changes severity, and neither is forecast or simulated for forecast-peak or what-if assessments. The launch planner uses the drag model to compare launch windows and insertion options independently of mission severity. Brief generation summarizes the mission assessment; it does not change the severity rules. Decisions record the operator's response and do not execute recommendations.
