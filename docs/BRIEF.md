@@ -40,8 +40,8 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 | Data | Public NOAA SWPC (including Kyoto quicklook Dst and GloTEC), GFZ, Launch Library 2, CelesTrak history and orbital data (including SOCRATES and the active satellite catalog), and bundled TLEs; see [data sources](../README.md#data-all-public-unclassified) |
 | Disconnected operation | A prebuilt app runs on local snapshots with `OFFLINE=1`; leave the optional LLM unconfigured or use a reachable local endpoint |
 | AI posture | Deterministic rules engine by default; optional OpenAI-compatible endpoint receives assessment inputs and results, not audit entries |
-| Human oversight | Operators can approve or reject recommendations; the append-only log records operator and context and persists in the Compose `audit` volume |
-| Packaging | Single Docker image (`Dockerfile-local`, Node 26 build stage and Python 3.12 runtime), non-root user, health check; Docker Compose with optional Ollama |
+| Human oversight | Operators can approve or reject recommendations; the append-only log records operator and context and persists in the Compose `audit` volume or the Helm chart's PersistentVolumeClaim |
+| Packaging | Single Docker image (`Dockerfile-local`, Node 26 build stage and Python 3.12 runtime), non-root user, health check; Docker Compose with optional Ollama. For Kubernetes, `Dockerfile` (Iron Bank nodejs26 and python v3.10.21) and a Helm chart with optional in-cluster Ollama |
 | Maintainability | Pinned Python dependencies; backend tests cover scales, drag, replay, launch COAs, and conjunction screening; Cypress checks observed and forecast Kp displays using fixtures |
 | Path | Harden image on an approved base (for example, Iron Bank), add CAC/SSO and role-based access, point feeds at internal mirrors of NOAA/557 WW products, then operational test on an enterprise network |
 

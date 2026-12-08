@@ -1,0 +1,132 @@
+replicaCount: 1
+
+image:
+  repository: app
+  pullPolicy: IfNotPresent
+  tag: ""
+
+gitlab:
+  api:
+    token: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Application settings (docker-compose `environment`).
+config:
+  # "1" serves only the snapshots bundled in the image and makes no outbound requests.
+  offline: "0"
+  # Optional mirrors for clusters without direct internet egress.
+  swpcBaseUrl: ""
+  celestrakBaseUrl: ""
+  ll2BaseUrl: ""
+
+# Operator-brief LLM. Empty baseUrl uses the built-in rules template,
+# or the in-cluster Ollama service when ollama.enabled is true.
+llm:
+  baseUrl: ""
+  model: llama3.2:3b
+  timeoutSeconds: 180
+  # Existing Secret holding the API key for an external endpoint (key: LLM_API_KEY).
+  existingSecret: ""
+
+# Append-only decision log (docker-compose `audit` volume).
+# The log is a single file on a ReadWriteOnce volume, so keep replicaCount at 1.
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  existingClaim: ""
+
+# Optional local model server (docker-compose `llm` profile).
+ollama:
+  enabled: false
+  image:
+    repository: ollama/ollama
+    tag: latest
+    pullPolicy: IfNotPresent
+  contextLength: 8192
+  # Pull llm.model when the pod starts. Needs registry.ollama.ai egress;
+  # set false and pre-load the volume on disconnected clusters.
+  pullModel: true
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    existingClaim: ""
+  resources: {}
+
+serviceAccount:
+  create: true
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# The image runs as uid 1001 (the Iron Bank python user); fsGroup makes the audit volume writable.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  fsGroup: 1001
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+service:
+  type: ClusterIP
+  port: 8000
+
+ingress:
+  enabled: true
+  # Istio gateway (<namespace>/<gateway>) the VirtualService binds to.
+  gateway: istio-gateway/public-ingressgateway
+  className: ""
+  annotations: {}
+  host: swim.orch.rad.spaceforce.mil
+  tls: []
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 2Gi
+
+livenessProbe:
+  httpGet:
+    path: /api/health
+    port: http
+  periodSeconds: 20
+readinessProbe:
+  httpGet:
+    path: /api/health
+    port: http
+startupProbe:
+  httpGet:
+    path: /api/health
+    port: http
+  periodSeconds: 5
+  failureThreshold: 24
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+
+volumes: []
+
+volumeMounts: []
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

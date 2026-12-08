@@ -16,6 +16,17 @@ Use case: **Space Weather Mission Impact**. *Space weather events can degrade sa
 
 ## Run
 
+The same application code deploys two ways from this branch:
+
+| Method | Files | Image |
+|---|---|---|
+| Docker Compose (laptop, local demo) | `docker-compose.yml`, `Dockerfile-local` | Public `node:26` build stage and `python:3.12-slim` runtime |
+| Kubernetes with Helm (DevSecOps pipeline) | `deploy/charts/swim`, `deploy/targets`, `Dockerfile` | Iron Bank nodejs26 build stage and python v3.10.21 runtime |
+
+Both serve the UI and API from a single container on port 8000.
+
+### Docker Compose
+
 Docker (single container, serves UI and API on http://localhost:8000):
 
 ```bash
@@ -36,7 +47,39 @@ LLM_BASE_URL=http://ollama:11434/v1 LLM_MODEL=llama3.2:3b docker compose --profi
 
 With `LLM_BASE_URL` set, **Generate brief** uses the configured OpenAI-compatible endpoint. Set `LLM_MODEL` for that endpoint (default `llama3.2:3b`) and `LLM_API_KEY` if it requires authentication. The request sends assessment facts and mission lines at WATCH or above, and caps output at 400 tokens. The optional Compose Ollama service sets `OLLAMA_CONTEXT_LENGTH` to 8192 by default. If no endpoint is configured, or it is unreachable or does not answer within `LLM_TIMEOUT_S` (default 180 seconds), the app uses its deterministic brief. `OFFLINE=1` does not disable requests to a configured LLM endpoint.
 
-For development, start the API from the repository root (the `Dockerfile-local` build uses Python 3.12):
+### Kubernetes with Helm
+
+Kubernetes with Helm (chart in `deploy/charts/swim`). The DevSecOps pipeline builds the image from `Dockerfile` (not `Dockerfile-local`) and deploys the chart. Both build stages pull Iron Bank images (nodejs26, python v3.10.21) through the proxy at `registry.uds.orch.rad.spaceforce.mil/ib-proxy/`, which is reachable only from the pipeline network, so the image cannot be built on a machine outside it. To build by hand from inside that network:
+
+```bash
+docker build -t <registry>/spacepower-hackathon:0.1.0 .
+docker push <registry>/spacepower-hackathon:0.1.0
+```
+
+Install the chart:
+
+```bash
+helm upgrade --install swim deploy/charts/swim \
+  --set image.repository=<registry>/spacepower-hackathon --set image.tag=0.1.0
+```
+
+The chart creates a Deployment, a ClusterIP Service on port 8000, a ConfigMap for settings, a PersistentVolumeClaim for the audit log, and an Istio VirtualService for `ingress.host`. On a cluster without Istio add `--set ingress.enabled=false` and reach the app with `kubectl port-forward svc/swim 8000:8000`, then open http://localhost:8000. The `deploy/targets` Kustomize overlays render the same chart per environment (`kustomize build --enable-helm --load-restrictor LoadRestrictionsNone deploy/targets/dev/beta`).
+
+To use the snapshots bundled in the image instead of contacting NOAA, Launch Library 2, or CelesTrak, add `--set config.offline=1`.
+
+The operator brief is deterministic by default. To run the optional Ollama model server in the cluster:
+
+```bash
+helm upgrade --install swim deploy/charts/swim --reuse-values --set ollama.enabled=true
+```
+
+This adds an Ollama Deployment, Service and model volume, pulls `llm.model` (default `llama3.2:3b`) when the pod starts, and points the app at it. On a disconnected cluster set `ollama.pullModel=false` and pre-load the model volume. To use an external endpoint instead, set `llm.baseUrl`, `llm.model`, and `llm.existingSecret` (a Secret with key `LLM_API_KEY`) if it requires authentication.
+
+The brief behaves as described under Docker Compose; the chart sets `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S` from the `llm.*` values.
+
+### Development
+
+Start the API from the repository root. The code must run on both runtimes: Python 3.12 (`Dockerfile-local`) and Python 3.10 (`Dockerfile`).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
@@ -55,7 +98,7 @@ The Cypress workflow builds and previews the frontend on pushes and pull request
 
 ### Feed configuration
 
-The backend accepts these environment variables. The stock Compose file passes `OFFLINE` through to the `app` service; to set a custom base URL in Docker, add it to the service environment with a Compose override.
+The backend accepts these environment variables. The stock Compose file passes `OFFLINE` through to the `app` service; to set a custom base URL in Docker, add it to the service environment with a Compose override. With Helm, set `config.offline`, `config.swpcBaseUrl`, `config.celestrakBaseUrl` or `config.ll2BaseUrl`.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -100,7 +143,7 @@ flowchart LR
 
 The same mission rules assess live conditions, historical replay, and what-if inputs. At the live forecast peak, the API substitutes forecast Kp and derived ap while keeping the other weather inputs from the current assessment. Dst and GloTEC provide context only: neither changes severity, and neither is forecast or simulated for forecast-peak or what-if assessments. The launch planner uses the drag model to compare launch windows and insertion options independently of mission severity. Brief generation summarizes the mission assessment; it does not change the severity rules. Decisions record the operator's response and do not execute recommendations.
 
-The audit log defaults to `backend/data/audit/decisions.jsonl`; `AUDIT_LOG` can override the path in the backend process. Docker Compose stores the default path in its named `audit` volume, so decisions survive container replacement as long as the volume is retained.
+The audit log defaults to `backend/data/audit/decisions.jsonl`; `AUDIT_LOG` can override the path in the backend process. Docker Compose stores the default path in its named `audit` volume, so decisions survive container replacement as long as the volume is retained. The Helm chart mounts a PersistentVolumeClaim at the same default path for the same purpose.
 
 ## Historical replay
 
