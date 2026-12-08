@@ -49,9 +49,14 @@ spec:
               protocol: TCP
           envFrom:
             - configMapRef:
-                name: {{ include "chart.fullname" . }}
-          {{- with .Values.llm.existingSecret }}
+                name: {{ printf "%s-configmap" .Chart.Name }}
           env:
+#            - name: NASA_API_KEY
+#              valueFrom:
+#                secretKeyRef:
+#                  name: swim-secrets
+#                  key: NASA_API_KEY
+          {{- with .Values.llm.existingSecret }}
             - name: LLM_API_KEY
               valueFrom:
                 secretKeyRef:

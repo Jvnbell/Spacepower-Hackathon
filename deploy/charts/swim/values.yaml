@@ -1,10 +1,13 @@
 replicaCount: 1
 
 image:
-  # Build from the repository Dockerfile and push to a registry the cluster can pull from.
-  repository: ghcr.io/jvnbell/spacepower-hackathon
+  repository: app
   pullPolicy: IfNotPresent
   tag: ""
+
+gitlab:
+  api:
+    token: ""
 
 imagePullSecrets: []
 nameOverride: ""
@@ -84,8 +87,10 @@ ingress:
   enabled: true
   # Istio gateway (<namespace>/<gateway>) the VirtualService binds to.
   gateway: istio-gateway/public-ingressgateway
+  className: ""
   annotations: {}
   host: swim.orch.rad.spaceforce.mil
+  tls: []
 
 resources:
   requests:
