@@ -1,0 +1,12 @@
+helmGlobals:
+  chartHome: ../../../charts
+
+helmCharts:
+  - name: swim
+    releaseName: swim-beta
+    valuesInline:
+      imagePullSecrets:
+        - name: uds-registry-secret
+      ingress:
+        host: swim-beta.dev.rad.spaceforce.mil
+        gateway: istio-tenant-gateway/tenant-gateway

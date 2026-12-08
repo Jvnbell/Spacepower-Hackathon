@@ -1,3 +1,5 @@
+<p align="center"><img src="frontend/public/swim-patch.svg" alt="SWIM: Space Weather Impact Modeling patch" width="220"></p>
+
 # Spacepower-Hackathon: Space Weather Impact Modeling
 
 Turns NOAA space weather observations and forecasts into mission impact assessments and launch planning options. The default Mission risk tab pairs the weather assessment with public-data collision avoidance screening; operators can record decisions on mission recommendations and launch options.
@@ -14,13 +16,24 @@ Use case: **Space Weather Mission Impact**. *Space weather events can degrade sa
 
 ## Run
 
+The same application code deploys two ways from this branch:
+
+| Method | Files | Image |
+|---|---|---|
+| Docker Compose (laptop, local demo) | `docker-compose.yml`, `Dockerfile-local` | Public `node:26` build stage and `python:3.12-slim` runtime |
+| Kubernetes with Helm (DevSecOps pipeline) | `deploy/charts/swim`, `deploy/targets`, `Dockerfile` | Iron Bank nodejs26 build stage and python v3.10.21 runtime |
+
+Both serve the UI and API from a single container on port 8000.
+
+### Docker Compose
+
 Docker (single container, serves UI and API on http://localhost:8000):
 
 ```bash
 docker compose up --build
 ```
 
-The image for local use is defined in `Dockerfile-local`, and `docker-compose.yml` points at it. To build it without Compose, name the file explicitly: `docker build -f Dockerfile-local -t swim-local .`. The Docker build stage uses `node:20-alpine`; the locked Cypress development dependency does not declare support for Node 20.
+The image for local use is defined in `Dockerfile-local`, and `docker-compose.yml` points at it. To build it without Compose, name the file explicitly: `docker build -f Dockerfile-local -t swim-local .`
 
 To use local snapshots instead of contacting NOAA, Launch Library 2, or CelesTrak, start the app with `OFFLINE=1 docker compose up`. Build or load the image before disconnecting; the build itself needs dependencies.
 
@@ -34,14 +47,46 @@ LLM_BASE_URL=http://ollama:11434/v1 LLM_MODEL=llama3.2:3b docker compose --profi
 
 With `LLM_BASE_URL` set, **Generate brief** uses the configured OpenAI-compatible endpoint. Set `LLM_MODEL` for that endpoint (default `llama3.2:3b`) and `LLM_API_KEY` if it requires authentication. The request sends assessment facts and mission lines at WATCH or above, and caps output at 400 tokens. The optional Compose Ollama service sets `OLLAMA_CONTEXT_LENGTH` to 8192 by default. If no endpoint is configured, or it is unreachable or does not answer within `LLM_TIMEOUT_S` (default 180 seconds), the app uses its deterministic brief. `OFFLINE=1` does not disable requests to a configured LLM endpoint.
 
-For development, start the API from the repository root (the `Dockerfile-local` build uses Python 3.12):
+### Kubernetes with Helm
+
+Kubernetes with Helm (chart in `deploy/charts/swim`). The DevSecOps pipeline builds the image from `Dockerfile` (not `Dockerfile-local`) and deploys the chart. Both build stages pull Iron Bank images (nodejs26, python v3.10.21) through the proxy at `registry.uds.orch.rad.spaceforce.mil/ib-proxy/`, which is reachable only from the pipeline network, so the image cannot be built on a machine outside it. To build by hand from inside that network:
+
+```bash
+docker build -t <registry>/spacepower-hackathon:0.1.0 .
+docker push <registry>/spacepower-hackathon:0.1.0
+```
+
+Install the chart:
+
+```bash
+helm upgrade --install swim deploy/charts/swim \
+  --set image.repository=<registry>/spacepower-hackathon --set image.tag=0.1.0
+```
+
+The chart creates a Deployment, a ClusterIP Service on port 8000, a ConfigMap for settings, a PersistentVolumeClaim for the audit log, and an Istio VirtualService for `ingress.host`. On a cluster without Istio add `--set ingress.enabled=false` and reach the app with `kubectl port-forward svc/swim 8000:8000`, then open http://localhost:8000. The `deploy/targets` Kustomize overlays render the same chart per environment (`kustomize build --enable-helm --load-restrictor LoadRestrictionsNone deploy/targets/dev/beta`).
+
+To use the snapshots bundled in the image instead of contacting NOAA, Launch Library 2, or CelesTrak, add `--set config.offline=1`.
+
+The operator brief is deterministic by default. To run the optional Ollama model server in the cluster:
+
+```bash
+helm upgrade --install swim deploy/charts/swim --reuse-values --set ollama.enabled=true
+```
+
+This adds an Ollama Deployment, Service and model volume, pulls `llm.model` (default `llama3.2:3b`) when the pod starts, and points the app at it. On a disconnected cluster set `ollama.pullModel=false` and pre-load the model volume. To use an external endpoint instead, set `llm.baseUrl`, `llm.model`, and `llm.existingSecret` (a Secret with key `LLM_API_KEY`) if it requires authentication.
+
+The brief behaves as described under Docker Compose; the chart sets `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S` from the `llm.*` values.
+
+### Development
+
+Start the API from the repository root. The code must run on both runtimes: Python 3.12 (`Dockerfile-local`) and Python 3.10 (`Dockerfile`).
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
 (cd backend && ../.venv/bin/uvicorn app.main:app --reload --port 8000)
 ```
 
-In another terminal, from the root, start Vite at http://localhost:5173. It proxies `/api` to port 8000. Use Node.js 24 to match Cypress CI.
+In another terminal, from the root, start Vite at http://localhost:5173. It proxies `/api` to port 8000. Use Node.js 26 to match the frontend Docker build and CI.
 
 ```bash
 (cd frontend && npm ci && npm run dev)
@@ -53,7 +98,7 @@ The Cypress workflow builds and previews the frontend on pushes and pull request
 
 ### Feed configuration
 
-The backend accepts these environment variables. The stock Compose file passes `OFFLINE` through to the `app` service; to set a custom base URL in Docker, add it to the service environment with a Compose override.
+The backend accepts these environment variables. The stock Compose file passes `OFFLINE` through to the `app` service; to set a custom base URL in Docker, add it to the service environment with a Compose override. With Helm, set `config.offline`, `config.swpcBaseUrl`, `config.celestrakBaseUrl` or `config.ll2BaseUrl`.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -80,7 +125,10 @@ flowchart LR
     Assets --> COLA["SOCRATES or SGP4 screening; launch altitude crowding"]
     SOCRATES["CelesTrak SOCRATES and reduced disk snapshot"] --> COLA
     Active --> COLA
+    Active --> Constellations["24-hour LEO constellation screening"]
+    Constellations -->|Cross-operator approach rates| UI
     LaunchFeeds --> COLA
+    Capability["Public propulsion and SATCAT status"] --> COLA
     COLA --> Risk["Mission risk: higher available rating"]
     Rules -->|Satellite weather| Risk
     Planner -->|Launch drag assessment| Risk
@@ -88,6 +136,10 @@ flowchart LR
     UI["React / Cesium dashboard"] -->|What-if inputs| Rules
     UI -->|Launch selection and overrides| Planner
     Planner -->|Options and object risks| UI
+    Feeds --> GoNoGo["Launch Go/No-Go and phase timeline"]
+    Planner -->|Launch and orbit assumptions; drag model| GoNoGo
+    GoNoGo --> UI
+    UI -->|Manual Refresh TLE| Active
     Rules -->|Assessments| UI
     Rules --> Brief["Deterministic brief or optional LLM"]
     Brief --> UI
@@ -98,7 +150,7 @@ flowchart LR
 
 The same mission rules assess live conditions, historical replay, and what-if inputs. At the live forecast peak, the API substitutes forecast Kp and derived ap while keeping the other weather inputs from the current assessment. Dst and GloTEC provide context only: neither changes severity, and neither is forecast or simulated for forecast-peak or what-if assessments. The launch planner uses the drag model to compare launch windows and insertion options independently of mission severity. Brief generation summarizes the mission assessment; it does not change the severity rules. Decisions record the operator's response and do not execute recommendations.
 
-The audit log defaults to `backend/data/audit/decisions.jsonl`; `AUDIT_LOG` can override the path in the backend process. Docker Compose stores the default path in its named `audit` volume, so decisions survive container replacement as long as the volume is retained.
+The audit log defaults to `backend/data/audit/decisions.jsonl`; `AUDIT_LOG` can override the path in the backend process. Docker Compose stores the default path in its named `audit` volume, so decisions survive container replacement as long as the volume is retained. The Helm chart mounts a PersistentVolumeClaim at the same default path for the same purpose.
 
 ## Historical replay
 
@@ -108,13 +160,16 @@ CelesTrak presets and custom replays mark the peak Kp and show overall mission r
 
 ## Mission risk (combined COLA and space weather)
 
-The app opens on **Mission risk**. Pick a satellite on orbit or an upcoming launch; the banner names the selected mission, shows one combined rating (HIGH, MEDIUM, LOW, NONE/NEGLIGIBLE, or NOT ASSESSED) and says in plain language what was found and why. **Details** holds the approach table, methods and thresholds.
+The app opens on **Mission risk**. Choose **Satellites on orbit**, **Constellations on orbit**, or **Upcoming launches**. The satellite and launch views combine collision-avoidance (COLA) and weather checks. **Details** shows the methods, thresholds, and available approaches.
 
 - **Combined risk** is the higher available rating from the other-objects and space-weather checks. If one is NOT ASSESSED, the result covers only the other; if neither is assessed, the combined rating is NOT ASSESSED.
 - **Other objects, satellites:** uses future rows from the [CelesTrak SOCRATES](https://celestrak.org/SOCRATES/) seven-day list if a usable list covers the tracked fleet and has not expired. The API includes closest-approach time, miss distance, relative speed, and SOCRATES maximum probability when available. Otherwise it screens the next 72 hours against active-satellite TLEs using SGP4, 60-second samples, and closest-approach refinement. That fallback estimates miss distance only and excludes debris and rocket bodies. Both paths ignore pairs with relative speed under 10 m/s.
 - **Other objects, launches:** counts active-satellite orbit ranges that overlap the assumed insertion altitude ±25 km. It is a crowding indicator, not a predicted conjunction with the payload, and does not include debris or rocket bodies.
 - **Space weather:** compares each satellite's asset rating now and at the three-day Kp forecast peak. Applicable launches use the NRLMSIS drag check over the first 72 hours on orbit with the default insertion assumptions; open **Launch COAs** from **Details** to compare options or override inputs. NOMINAL/WATCH/ELEVATED/HIGH-or-SEVERE map to NONE/LOW/MEDIUM/HIGH.
-- **Globe:** shows a public-TLE orbit and color-coded closest-approach locations when available. For launches with available inputs, it shows the site and an illustrative orbit and crowding band, not the actual trajectory. Use **Hide globe** to collapse it.
+- **COLA time window:** on the satellite view, the selection defaults to the first 12 hours of coverage (or less if coverage is shorter). Use the UTC inputs, two handles, or presets to focus on part of the available window, up to seven days for SOCRATES. This filters the returned approaches and recalculates the displayed other-objects and combined ratings, not the weather check. The SGP4 fallback covers 72 hours.
+- **Globe:** shows the satellite's predicted path over the selected window. Red diamonds mark close approaches; select one to draw the counterpart's path if its TLE is in the active catalog. Weather is shown separately: purple orbit glow and illustrative lime auroral-zone and dark green South Atlantic Anomaly overlays. For launches, the site, orbit, and crowding band are illustrative, not a provider trajectory. Hover for context, use scroll/pinch or the zoom/reset controls, or select **Hide globe**.
+- **Refresh TLE:** the satellite view shows the selected TLE epoch. The button reloads the Mission risk board and fleet TLEs and attempts a CelesTrak download only when allowed by the two-hour cache and retry policy; offline it uses saved data. The tracked satellite's Mission risk path uses the same TLE selection as `/api/assets`.
+- **Maneuver recommendation:** for the closest HIGH encounter in the selected window, the panel suggests which operator to contact or which side could move. It uses published propulsion information, role/name heuristics, and SOCRATES SATCAT status where available (`backend/app/maneuver.py`). It distinguishes one maneuverable side, two sides that must coordinate, unknown capability, and neither side able to maneuver. It does not compute a burn or establish actual spacecraft readiness.
 
 | Other-objects check | Prototype rating |
 |---|---|
@@ -124,6 +179,12 @@ The app opens on **Mission risk**. Pick a satellite on orbit or an upcoming laun
 
 See `backend/app/cola.py` and `backend/app/missions.py`. NONE means nothing met the criteria in the data screened, not that a collision is impossible. When available, **Details** shows method, limits, and time context. Confirm findings against official conjunction messages or the launch provider's screening before acting.
 
+### Constellations on orbit
+
+This is an **other-objects screen**, not a combined weather rating. It groups active-catalog members by name prefix (for example, Starlink, Amazon Leo/Kuiper and OneWeb). An asynchronous SGP4 screen uses 10-second steps with closest-approach refinement over 24 hours for active objects with perigee below 2,100 km. It reports miss distances, not collision probabilities, and excludes debris, rocket bodies and co-flying pairs below 10 m/s.
+
+The window defaults to 12 hours. The view separates within-constellation passes from encounters with other groups and shows counts, affected members, closest encounters and guidance. **Details** shows the method and catalog age. The headline rating is the highest pair rating against another named constellation; the “Other satellites” bucket is visible but does not set that rating. Per day of the selected window, a pair is **HIGH** at ≥20 passes under 1 km; **MEDIUM** at ≥5 under 1 km or ≥50 under 5 km; otherwise **LOW** for any pass under 5 km and **NONE** for none. These are prototype screening thresholds (`backend/app/constellations.py`).
+
 ## Launch COAs
 
 **Launch COAs** opens by default with the Starlink Group 4-7 replay selected. Choose an upcoming launch to see its Kp exposure timeline, ranked options, and assumptions. For applicable upcoming launches, you can override insertion altitude, exposure time before orbit raising (default 72 h), and ballistic coefficient. Approve or reject a feasible option to record the decision in the audit log.
@@ -132,6 +193,17 @@ See `backend/app/cola.py` and `backend/app/missions.py`. NONE means nothing met 
 - **Drag assessment:** the planner uses the worst rolling mean of up to three 3-hour ap values in the exposure window. NRLMSIS 2.1 estimates density relative to quiet conditions, and the planner scores it with 24-hour unmodeled along-track error. Launch-day NOAA radio blackout and radiation probabilities, when available, are shown separately and do not affect the drag ranking.
 - **Forecast coverage:** the 3-day NOAA Kp forecast is extended with daily values from the 27-day NOAA outlook at lower confidence. The planner does not score launches whose exposure window falls outside the available series or whose orbit is classified as not having extended low-altitude exposure. The Starlink COA replay uses archived GFZ observations as a hindsight forecast, not a forecast available before launch.
 - **Recently launched objects:** CelesTrak GP elements for objects launched in the last 30 days are grouped by international launch designator and matched to Launch Library 2 recent launches. For the lowest tracked object in a group below 700 km perigee, the planner scales TLE-derived decay by the forecast-to-current density ratio when the next 72 h are covered. This is a custody and decay screening estimate, not a precise reentry prediction.
+
+
+### Go/No-Go briefing and mission phases
+
+Select a launch in **Launch COAs** to see its space-weather Go/No-Go briefing. The table shows the call for the default launch inputs; the detailed briefing uses the selected planning inputs. Non-drag missions can still have a briefing. This is distinct from **Generate brief** on the mission board: it is rules-based and does not use the optional LLM.
+
+- **Commit criteria:** the highest assessed hazard sets the call: **GO** up to WATCH, **CAUTION** at ELEVATED, **NO-GO** at HIGH or SEVERE. Missing hazards do not count as evidence of GO; all missing yields NOT ASSESSED. The thresholds in `backend/app/launchbrief.py` are planning defaults, not a range's launch commit criteria.
+- **Inputs:** navigation uses forecast G and, when G is available, raises severity to at least ELEVATED at R3+. Comms uses G and R plus NOAA odds (ELEVATED at ≥25% R3+; WATCH at ≥10% R3+ or ≥50% R1–R2, unless higher). Avionics uses S and NOAA S1+ odds (WATCH at ≥20%, ELEVATED at ≥50%, unless higher). Applicable low orbits use the COA-1 drag assessment; charging for GTO, GEO, Direct-GEO, MEO and HEO uses G and ≥2 MeV electrons (ELEVATED at 1,000 pfu, HIGH at 10,000 pfu from electron flux alone).
+- **Checkpoints:** L-24h, L-3h and L-0 show the current-data call, marked due or projected for upcoming launches. The Starlink replay instead takes archived Kp/ap through each checkpoint and projects from the most recent three samples: GO at L-24h and NO-GO at L-3h. This persistence example is not a forecast issued at the time.
+- **Phases:** ascent (T+0 to 10 min), separation and first contact (to T+2 h), early orbit and checkout (to the end of the exposure window), and orbit raising (48 h after that, showing the drag if raising slips). Transfer orbits replace the last two phases with transfer and checkout. Each phase lists its hazards, worst driver and action.
+- GOES observations are reused only within 24 hours of the environment timestamp; NOAA daily odds apply only when the date is in the three-day outlook. A criterion can still be assessed from its remaining inputs.
 
 ## Mission lines
 
@@ -181,9 +253,11 @@ Online, a backend job checks feeds at startup and roughly every 30 minutes, even
 | Route | Result |
 |---|---|
 | `GET /api/missions` | Cached combined board (two-minute backend reuse): generation time, satellite and launch rows with separate other-objects and weather checks, combined rating and rationale, optional approach/track data, and threshold notes |
-| `GET /api/launches` | Upcoming launch rows with drag risk when assessable |
-| `GET /api/launches/{launch_id}/coa` | Launch COAs and exposure series; optional `alt_km` (150–2,000), `exposure_h` (3–240), and `bc` (>0 to 0.2 m²/kg) |
-| `GET /api/coa/replay/{event_id}` | Hindsight COAs for an event with a deployment asset, e.g. `starlink-2022` |
+| `GET /api/constellations` | `computing`, `error`, or `ready` with screen metadata, thresholds, and group/pair summaries. Optional `start_h` (default 0) and `end_h` (default full horizon) are offsets from the returned generation time; use `0 ≤ start_h < end_h ≤ horizon_h` (24 h). |
+| `POST /api/tle/refresh` | Attempts to refresh the active catalog subject to existing cache/offline rules and invalidates the Mission risk board. Reports `downloaded`, `fetched_at`, `next_allowed_s`, `error`, and `offline`. |
+| `GET /api/launches` | Upcoming launch rows with `call`, `call_driver`, and drag risk when assessable |
+| `GET /api/launches/{launch_id}/coa` | Launch COAs, Go/No-Go briefing (`brief`) and exposure series; optional `alt_km` (150–2,000), `exposure_h` (3–240), and `bc` (>0 to 0.2 m²/kg) |
+| `GET /api/coa/replay/{event_id}` | Hindsight COAs and `brief` for an event with a deployment asset, e.g. `starlink-2022` |
 | `GET /api/recent-objects` | Matched launch groups with recent-object screening |
 | `GET /api/history/range` | CelesTrak archive bounds (`start`, `end`, or `null` if unavailable), `max_days` (14), and `source` |
 | `GET /api/sources` | NOAA, launch feed, CelesTrak history, SOCRATES, and active catalog status and provenance |
@@ -195,11 +269,13 @@ Online, a backend job checks feeds at startup and roughly every 30 minutes, even
 
 - Drag uses a recent average of 3-hour ap inputs for observations, a circular orbit and a fixed ballistic coefficient. It reproduces the direction and timing of the Feb 2022 density rise but underestimates its size (SpaceX reported up to 50% higher drag than previous launches; the model peaks near +14%).
 - The deployment asset in the Starlink replay is a synthetic 210 km, 53.2° orbit, not historical TLEs.
-- Replays have Kp/ap/F10.7 only. They do not use Dst, GloTEC, or flare and particle observations; geomagnetic impacts on PNT, HF, SATCOM and orbit prediction still apply. A NOMINAL badge beside an unassessed radiation impact does not establish quiet conditions.
+- Replays have Kp/ap/F10.7 only. They do not use Dst, GloTEC, or flare and particle observations; geomagnetic impacts still apply. A NOMINAL badge beside an unassessed radiation impact is not evidence of quiet conditions ([#10](https://github.com/Jvnbell/Spacepower-Hackathon/issues/10)).
 - Kyoto Dst is provisional. The GloTEC delay estimate is for an uncorrected vertical GPS L1 path at the peak TEC cell, not a local positioning error or a prediction of scintillation.
-- Live, replay, and what-if globes load `/api/assets` when the page opens and propagate TLEs at browser time, not event time. The API prefers a cached active-catalog entry only if it is at least as recent as the bundled fleet TLE; the Mission risk globe can use an older active-catalog entry for the same satellite. Treat both tracks as illustrative and check element epochs.
-- Cached inputs can be stale even when a risk panel says “live.” Check timestamps and provenance; the source table does not display every fetch time, and the forecast feed's timestamp may be labeled “obs.”
-- The audit log persists decisions, but reloading can restore Approve/Reject controls on an already-decided COA. Check the log rather than inferring a saved decision from the card controls.
+- The Live, replay, and what-if globe loads the fleet at page startup and propagates TLEs at browser time, not event time. Its polling does not re-fetch `/api/assets`; use **Refresh TLE** in Mission risk to reload the fleet and check the epoch ([#7](https://github.com/Jvnbell/Spacepower-Hackathon/issues/7)).
+- Cached inputs can be stale even when a panel says “live.” The source table omits some fetch times and may label a forecast timestamp “obs.” Check provider provenance and timestamps ([#8](https://github.com/Jvnbell/Spacepower-Hackathon/issues/8), [#9](https://github.com/Jvnbell/Spacepower-Hackathon/issues/9)).
+- Reloading can restore Approve/Reject controls for a COA whose decision is already saved. Check the audit log ([#11](https://github.com/Jvnbell/Spacepower-Hackathon/issues/11)).
+- Satellite Details lists only the first eight approaches without a truncation notice. Check the full list in `GET /api/missions` and apply the desired time window when reviewing it ([#12](https://github.com/Jvnbell/Spacepower-Hackathon/issues/12)).
+- Without a cached active catalog, constellation screening can remain “computing.” Reversed or out-of-range constellation windows can return HTTP 200 with NONE ratings; validate offsets before interpreting a result ([#13](https://github.com/Jvnbell/Spacepower-Hackathon/issues/13), [#14](https://github.com/Jvnbell/Spacepower-Hackathon/issues/14)).
 - Launch schedules can change, and imprecise dates are placeholders. Insertion altitude, exposure time, and ballistic coefficient are assumptions unless supplied by the operator. Modeled COA feasibility does not verify vehicle performance, range availability, or spacecraft readiness.
 - Severity thresholds are prototype values for operator review, not validated operational criteria.
 
