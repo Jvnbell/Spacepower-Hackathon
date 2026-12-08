@@ -136,7 +136,7 @@ export const coaApi = {
   historyRange: () => req<{ start: string | null; end: string | null; max_days: number; source: string }>('/api/history/range'),
 }
 
-export type Approach = { other_id: number; other: string; tca: string; range_km: number; speed_km_s: number; max_prob: number | null; level?: string; lat?: number; lon?: number; alt_km?: number }
+export type Approach = { other_id: number; other: string; tca: string; range_km: number; speed_km_s: number; max_prob: number | null; level?: string; lat?: number; lon?: number; alt_km?: number; other_line1?: string; other_line2?: string }
 export type RiskPart = {
   level: number | null; label: string; summary: string; method?: string; note?: string; count?: number | null; kp?: number | null
   window_start?: string; window_end?: string

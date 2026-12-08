@@ -111,6 +111,11 @@ def _assumed_inc(l: dict) -> float:
 _board: tuple[float, dict] | None = None
 
 
+def _other_tle(norad_id: int) -> dict:
+    tle = cola.tle_for(norad_id)
+    return {"other_line1": tle[0], "other_line2": tle[1]} if tle else {}
+
+
 def board() -> dict:
     global _board
     if _board is None or time.time() - _board[0] > 120:
@@ -135,7 +140,8 @@ def _build() -> dict:
         weather = weather_for_asset(a["norad_id"], now_a, peak_a, out["peak_time"])
         tle = cola.best_tle(a)
         if tle:
-            objects = {**objects, "approaches": [{**x, **(cola.locate(tle, x["tca"]) or {})} for x in objects["approaches"]]}
+            objects = {**objects, "approaches": [{**x, **(cola.locate(tle, x["tca"]) or {}), **_other_tle(x["other_id"])}
+                                                 for x in objects["approaches"]]}
         missions.append({"id": f"sat:{a['norad_id']}", "kind": "satellite", "name": a["name"],
                          "subtitle": f"{a['mission']} · {a['regime']} · {a['alt_km']:.0f} km",
                          "track": {"line1": tle[0], "line2": tle[1]} if tle else None,

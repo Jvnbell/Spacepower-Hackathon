@@ -301,12 +301,16 @@ def source_health() -> list[dict]:
 
 def best_tle(asset: dict) -> tuple[str, str] | None:
     """Freshest element set we hold for an object: the active catalog if present, else the bundled one."""
+    return tle_for(asset["norad_id"]) or ((asset["line1"], asset["line2"]) if asset.get("line1") else None)
+
+
+def tle_for(norad_id: int) -> tuple[str, str] | None:
+    """Element set for any object in the active catalog on disk (debris and rocket bodies are not in it)."""
     cat = cached_catalog()
-    if cat is not None:
-        hit = np.nonzero(cat["ids"] == asset["norad_id"])[0]
-        if len(hit):
-            return cat["lines"][int(hit[0])]
-    return (asset["line1"], asset["line2"]) if asset.get("line1") else None
+    if cat is None:
+        return None
+    hit = np.nonzero(cat["ids"] == norad_id)[0]
+    return cat["lines"][int(hit[0])] if len(hit) else None
 
 
 def locate(tle: tuple[str, str], iso: str) -> dict | None:

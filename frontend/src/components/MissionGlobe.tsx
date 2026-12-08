@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as Cesium from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 import { twoline2satrec, propagate, gstime, eciToGeodetic } from 'satellite.js'
@@ -113,6 +113,12 @@ function weatherLayer(v: Cesium.Viewer, path: Geo[], m: MissionRisk, tips: Tips)
 
 export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: [number, number] }) {
   const [w0, w1] = range ?? [NaN, NaN]
+  const colaRef = useRef(new WeakMap<Cesium.Entity, string>())
+  const viewRef = useRef('')
+  const [picked, setPicked] = useState<{ mid: string; key: string } | null>(null)
+  const pickedKey = picked?.mid === m.id ? picked.key : null
+  const midRef = useRef(m.id)
+  useEffect(() => { midRef.current = m.id }, [m.id])
   const el = useRef<HTMLDivElement>(null)
   const viewer = useRef<Cesium.Viewer | null>(null)
   const tipsRef = useRef<Tips>(new WeakMap())
@@ -138,6 +144,11 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
       const r = v.canvas.getBoundingClientRect()
       showTip(tip, r.left + e.endPosition.x, r.top + e.endPosition.y)
     }, Cesium.ScreenSpaceEventType.MOUSE_MOVE)
+    v.screenSpaceEventHandler.setInputAction((e: { position: Cesium.Cartesian2 }) => {
+      const key = v.scene.drillPick(e.position, 6).map((x) => x.id).filter((x): x is Cesium.Entity => x instanceof Cesium.Entity)
+        .map((x) => colaRef.current.get(x)).find(Boolean)
+      setPicked((p) => (key && !(p?.key === key && p.mid === midRef.current) ? { mid: midRef.current, key } : null))
+    }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
     v.canvas.addEventListener('mouseleave', hideTip)
     viewer.current = v
     return () => { hideTip(); v.destroy(); viewer.current = null }
@@ -151,6 +162,8 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
     const win: [number, number] | undefined = Number.isNaN(w0) ? undefined : [w0, w1]
     tipsRef.current = tips
     const add = (o: Cesium.Entity.ConstructorOptions, tip: string) => { const e = v.entities.add(o); tips.set(e, tip); return e }
+    const colas = new WeakMap<Cesium.Entity, string>()
+    colaRef.current = colas
     const t = m.track
     let focus: { lon: number; lat: number; alt: number } | null = null
     if (t && 'line1' in t) {
@@ -171,11 +184,13 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
       const spots = (m.objects.approaches ?? []).filter((a) => a.lat != null)
       spots.forEach((a, i) => {
         const lvl = a.level ?? 'LOW'
-        const size = (OBJECT_SIZE[lvl] ?? 18) + (i === 0 ? 4 : 0)
-        add({
+        const key = `${a.other_id}|${a.tca}`
+        const sel = key === pickedKey
+        const size = (OBJECT_SIZE[lvl] ?? 18) + (i === 0 || sel ? 4 : 0) + (sel ? 6 : 0)
+        const d = add({
           position: Cesium.Cartesian3.fromDegrees(a.lon!, a.lat!, a.alt_km! * 1000),
           billboard: { image: diamond(RISK_COLORS[lvl]), width: size, height: size, disableDepthTestDistance: 0, eyeOffset: new Cesium.Cartesian3(0, 0, -50000) },
-          label: i < 3 ? label(`Object COLA: ${a.other} · ${a.range_km.toFixed(1)} km · ${fmtTime(a.tca)}`, false, css('#ffb3e0')) : undefined,
+          label: i < 3 || sel ? label(`Object COLA: ${a.other} · ${a.range_km.toFixed(1)} km · ${fmtTime(a.tca)}`, false, css('#ffb3e0')) : undefined,
         }, [
           `Object COLA (another object, not weather): ${lvl}`,
           `${a.other} (NORAD ${a.other_id})`,
@@ -184,7 +199,24 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
           `Worst-case collision chance: ${a.max_prob == null ? 'not computed' : a.max_prob > 0 ? `1 in ${Math.round(1 / a.max_prob).toLocaleString()}` : '0'}`,
           `Where: ${a.lat!.toFixed(1)}°, ${a.lon!.toFixed(1)}°, ${a.alt_km!.toFixed(0)} km`,
           m.objects.method ?? '',
+          sel ? 'Click again to hide its orbit.' : a.other_line1 ? 'Click to show its orbit over the same window.' : 'Click to select (its orbit is not in the active catalog).',
         ].filter(Boolean).join('\n'))
+        colas.set(d, key)
+        if (!sel) return
+        if (!a.other_line1 || !a.other_line2) {
+          add({ position: Cesium.Cartesian3.fromDegrees(a.lon!, a.lat!, a.alt_km! * 1000), label: { ...label(`${a.other}: orbit not available (not in the active catalog, e.g. debris)`, false, css(OBJECT_COLOR)), pixelOffset: new Cesium.Cartesian2(12, 14) } },
+            `${a.other} (NORAD ${a.other_id})\nNo element set: CelesTrak's active catalog has only active satellites, not debris or rocket bodies.`)
+          return
+        }
+        const op = orbitNow(a.other_line1, a.other_line2, win)
+        const span = win ? `from ${fmtTime(new Date(win[0]).toISOString())} to ${fmtTime(new Date(win[1]).toISOString())}` : 'next orbit'
+        add({ polyline: { positions: toCart(op), width: 2, material: new Cesium.PolylineDashMaterialProperty({ color: css(OBJECT_COLOR), dashLength: 12 }) } },
+          `${a.other} (NORAD ${a.other_id}): predicted path ${span}\nOffending object for this COLA. Propagated with SGP4 from the latest public TLE.`)
+        if (op.length) {
+          const o = op[0]
+          add({ position: Cesium.Cartesian3.fromDegrees(o.lon, o.lat, o.altKm * 1000), point: { pixelSize: 10, color: css(OBJECT_COLOR), outlineColor: Cesium.Color.WHITE, outlineWidth: 2 }, label: label(`${a.other} ${win ? 'at window start' : '(now)'}`, false, css(OBJECT_COLOR)) },
+            `${a.other} (NORAD ${a.other_id})\n${win ? 'Predicted position at window start' : 'Position now'}: ${o.lat.toFixed(1)}°, ${o.lon.toFixed(1)}°, ${o.altKm.toFixed(0)} km`)
+        }
       })
       if (spots.length) focus = { lon: spots[0].lon!, lat: spots[0].lat!, alt: spots[0].alt_km! * 1000 }
     } else if (t) {
@@ -205,11 +237,14 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
       }, `Launch site: ${t.pad ?? 'pad'}\n${m.subtitle}`)
       focus = { lon: t.pad_lon, lat: t.pad_lat, alt: t.alt_km * 1000 }
     }
-    if (focus) v.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(focus.lon, Math.max(-60, Math.min(60, focus.lat)), Math.max(2.2e7, focus.alt * 3.2)) })
-  }, [m, w0, w1])
+    const view = `${m.id}|${w0}|${w1}`
+    if (focus && view !== viewRef.current) v.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(focus.lon, Math.max(-60, Math.min(60, focus.lat)), Math.max(2.2e7, focus.alt * 3.2)) })
+    viewRef.current = view
+  }, [m, w0, w1, pickedKey])
 
   const t = m.track
   const nApp = (m.objects.approaches ?? []).filter((a) => a.lat != null).length
+  const sel = pickedKey ? (m.objects.approaches ?? []).find((a) => `${a.other_id}|${a.tca}` === pickedKey) : undefined
   return (
     <div className="panel risk-globe">
       <div className="globe" ref={el}>
@@ -233,7 +268,7 @@ export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: 
       <div className="risk-globe-note">
         {!t ? 'No trajectory to show: the target orbit for this mission is not known.'
           : 'line1' in t
-            ? <>{range ? 'White line: predicted path from the window start (filled dot) to the window end (ring), from the public TLE.' : 'White line: next orbit from the public TLE.'} Red diamonds are object COLAs: where another catalogued object passes close{nApp === 0 ? ' (none found)' : ''}. Purple glow is space weather, which affects the whole orbit; lime and dark green mark where the orbit crosses the auroral zone and the South Atlantic Anomaly. Hover anything for details.</>
+            ? <>{range ? 'White line: predicted path from the window start (filled dot) to the window end (ring), from the public TLE.' : 'White line: next orbit from the public TLE.'} Red diamonds are object COLAs: where another catalogued object passes close{nApp === 0 ? ' (none found)' : ''}{sel ? (sel.other_line1 ? `; the red dashed line is the orbit of ${sel.other} over the same window (click its diamond again to hide)` : `; ${sel.other} is not in the active catalog, so its orbit can't be drawn`) : nApp ? '; click one to draw the other object\'s orbit over the same window' : ''}. Purple glow is space weather, which affects the whole orbit; lime and dark green mark where the orbit crosses the auroral zone and the South Atlantic Anomaly. Hover anything for details.</>
             : <>Dashed line: an illustrative first orbit at the assumed altitude and inclination ({t.inc_deg.toFixed(0)}°); the real trajectory is not published. The red diamond is the object crowding check at that altitude; no specific close approach can be predicted before launch. The purple glow is the space weather rating for the first days on orbit. Hover anything for details.</>}
       </div>
     </div>

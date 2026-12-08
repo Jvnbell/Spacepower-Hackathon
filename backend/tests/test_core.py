@@ -316,3 +316,12 @@ def test_transfer_orbit_brief_covers_charging():
     assert [p["id"] for p in b["phases"]] == ["ascent", "separation", "transfer"]
     assert {c["id"] for c in b["criteria"]} == {"nav", "comms", "seu", "charging"}
     assert b["call"] == "NO-GO" and b["phases"][-1]["driver"] == "Spacecraft charging in transfer"
+
+
+def test_tle_for_finds_catalog_object_and_misses_debris(monkeypatch):
+    import numpy as np
+    monkeypatch.setattr(cola, "cached_catalog", lambda: {"ids": np.array([111, 222]), "lines": [("a1", "a2"), ("b1", "b2")]})
+    assert cola.tle_for(222) == ("b1", "b2")
+    assert cola.tle_for(999) is None
+    assert missions._other_tle(999) == {}
+    assert missions._other_tle(111) == {"other_line1": "a1", "other_line2": "a2"}
