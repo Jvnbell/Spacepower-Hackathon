@@ -1,2 +1,0 @@
-- [NOAA data and mission guidance](noaa-product-rules.md) — public unclassified data only; distinguish forecast horizons and qualitative screening from operational predictions.
-- [GitHub push rules](github-push-rules.md) — push only to the replit branch of Jvnbell/Spacepower-Hackathon, never main; via connector Git Data API.
