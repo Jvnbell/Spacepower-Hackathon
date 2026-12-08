@@ -39,7 +39,7 @@ The cost of missing that translation is real. On 3 February 2022, a minor (G1) g
 | Disconnected operation | A prebuilt app runs on local snapshots with `OFFLINE=1`; leave the optional LLM unconfigured or use a reachable local endpoint |
 | AI posture | Deterministic rules engine by default; optional OpenAI-compatible endpoint receives assessment inputs and results, not audit entries |
 | Human oversight | Operators can approve or reject recommendations; the append-only log records operator and context and persists in the Compose `audit` volume |
-| Packaging | Single Docker image, non-root user, health check; Docker Compose with optional Ollama |
+| Packaging | Single Docker image (`Dockerfile-local`), non-root user, health check; Docker Compose with optional Ollama |
 | Maintainability | Small Python/TypeScript codebase, pinned Python dependencies, unit tests for scales, drag, replay, and launch COA selection |
 | Path | Harden image on an approved base (for example, Iron Bank), add CAC/SSO and role-based access, point feeds at internal mirrors of NOAA/557 WW products, then operational test on an enterprise network |
 

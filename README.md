@@ -20,6 +20,8 @@ Docker (single container, serves UI and API on http://localhost:8000):
 docker compose up --build
 ```
 
+The image for local use is defined in `Dockerfile-local`, and `docker-compose.yml` points at it. To build it without Compose, name the file explicitly: `docker build -f Dockerfile-local -t swim-local .`
+
 To use local snapshots instead of contacting NOAA, Launch Library 2, or CelesTrak, start the app with `OFFLINE=1 docker compose up`. Build or load the image before disconnecting; the build itself needs dependencies.
 
 The operator brief is deterministic by default. To enable the optional local Ollama service:
@@ -32,7 +34,7 @@ LLM_BASE_URL=http://ollama:11434/v1 LLM_MODEL=llama3.2:3b docker compose --profi
 
 With `LLM_BASE_URL` set, **Generate brief** uses the configured OpenAI-compatible endpoint. Set `LLM_MODEL` for that endpoint and `LLM_API_KEY` if it requires authentication. If no endpoint is configured, or the endpoint is unreachable or does not answer within `LLM_TIMEOUT_S` (default 180 seconds), the app uses its deterministic brief. `OFFLINE=1` does not disable requests to a configured LLM endpoint.
 
-For development, start the API from the repository root (the Docker build uses Python 3.12):
+For development, start the API from the repository root (the `Dockerfile-local` build uses Python 3.12):
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
