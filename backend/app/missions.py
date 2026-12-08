@@ -50,7 +50,7 @@ def weather_for_asset(nid: int, now_a: dict, peak_a: dict | None, peak_time: str
         if drag and any(m["id"] == "orbit" for m in lines):
             effects[[m["id"] for m in lines if m["id"] in PLAIN].index("orbit")] += f" (about {drag['track_error_24h_km']:.0f} km of drift per day)"
         text = f"Space weather {'affects' if when == 'now' else 'is forecast to affect'} this satellite {when}: {'; '.join(effects) or 'effects are possible'} ({cond})."
-    return _part(lvl, text, when=when, lines=[{"id": m["id"], "mission": m["mission"], "level": m["level"], "impact": m["impact"], "action": m["action"]} for m in lines],
+    return _part(lvl, text, when=when, kp=env["kp"], lines=[{"id": m["id"], "mission": m["mission"], "level": m["level"], "impact": m["impact"], "action": m["action"]} for m in lines],
                  method="NOAA SWPC observations and 3-day forecast, NOAA scales, NRLMSIS 2.1 drag model")
 
 
@@ -72,7 +72,7 @@ def weather_for_launch(l: dict, series: list[dict], env: dict, now: datetime) ->
         text = (f"A geomagnetic disturbance (peak Kp {ev['kp_max']:.1f}) is forecast during the first 72 hours on orbit. At the planned "
                 f"{ev['alt_km']:.0f} km the air would be {(ev['density_ratio'] - 1) * 100:.0f}% denser than on a quiet day, "
                 f"about {ev['track_error_24h_km']:.0f} km of unplanned drift per day.{soft}")
-    return _part(lvl, text, method=method, eval=ev)
+    return _part(lvl, text, method=method, eval=ev, kp=ev["kp_max"])
 
 
 def combine(kind: str, name: str, objects: dict, weather: dict) -> dict:
@@ -111,6 +111,16 @@ def _assumed_inc(l: dict) -> float:
 _board: tuple[float, dict] | None = None
 
 
+def _other_tle(norad_id: int) -> dict:
+    tle = cola.tle_for(norad_id)
+    return {"other_line1": tle[0], "other_line2": tle[1]} if tle else {}
+
+
+def invalidate() -> None:
+    global _board
+    _board = None
+
+
 def board() -> dict:
     global _board
     if _board is None or time.time() - _board[0] > 120:
@@ -135,7 +145,8 @@ def _build() -> dict:
         weather = weather_for_asset(a["norad_id"], now_a, peak_a, out["peak_time"])
         tle = cola.best_tle(a)
         if tle:
-            objects = {**objects, "approaches": [{**x, **(cola.locate(tle, x["tca"]) or {})} for x in objects["approaches"]]}
+            objects = {**objects, "approaches": [{**x, **(cola.locate(tle, x["tca"]) or {}), **_other_tle(x["other_id"])}
+                                                 for x in objects["approaches"]]}
         missions.append({"id": f"sat:{a['norad_id']}", "kind": "satellite", "name": a["name"],
                          "subtitle": f"{a['mission']} · {a['regime']} · {a['alt_km']:.0f} km",
                          "track": {"line1": tle[0], "line2": tle[1]} if tle else None,

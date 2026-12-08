@@ -222,6 +222,7 @@ def test_sgp4_fallback_finds_crossing_orbit_and_has_no_probability(monkeypatch):
     r = cola.for_object({"norad_id": 25544, "name": "ISS", "line1": L1, "line2": L2}, set(), datetime(2026, 12, 6, 12, tzinfo=timezone.utc))
     assert "SGP4" in r["method"] and r["approaches"] and r["approaches"][0]["max_prob"] is None
     assert r["approaches"][0]["other"] == "CROSSER" and r["level"] >= 1
+    assert r["window_start"] < r["window_end"]
 
 
 def test_no_data_is_not_assessed_never_none(monkeypatch):
@@ -280,3 +281,100 @@ def test_assets_take_newer_elements_from_active_catalog(monkeypatch):
         assert older["tle_source"].startswith("bundled snapshot") and older["line1"] == iss["line1"]
     finally:
         assets._catalog.cache_clear()
+
+
+def test_go_no_go_thresholds():
+    from app import launchbrief as lb
+    assert [lb.call(s) for s in (0, 1, 2, 3, 4, None)] == ["GO", "GO", "CAUTION", "NO-GO", "NO-GO", None]
+    assert lb.nav(0, 2.0, None)["call"] == "GO" and lb.nav(3, 7.0, None)["call"] == "CAUTION" and lb.nav(4, 8.0, None)["call"] == "NO-GO"
+    assert lb.comms(0, 3, None)["call"] == "NO-GO"
+    assert lb.comms(0, 0, {"r1_r2_prob": 40, "r3_plus_prob": 30})["call"] == "CAUTION"
+    assert lb.seu(None, None)["call"] is None
+    assert lb.seu(None, {"s1_plus_prob": 60})["call"] == "CAUTION" and lb.seu(3, None)["call"] == "NO-GO"
+    assert lb.charging(15000, 0)["call"] == "NO-GO" and lb.charging(500, 1)["call"] == "GO"
+
+
+def test_starlink_replay_brief_flips_to_no_go_before_launch():
+    from app import coa
+    b = coa.replay_coas("starlink-2022")["brief"]
+    calls = {c["label"]: c["call"] for c in b["checkpoints"]}
+    assert calls["L-24h"] == "GO" and calls["L-3h"] == "NO-GO"
+    assert b["call"] == "NO-GO"
+    phases = {p["id"]: p for p in b["phases"]}
+    assert list(phases) == ["ascent", "separation", "early_orbit", "raising"]
+    assert phases["early_orbit"]["call"] == "NO-GO" and phases["ascent"]["call"] == "GO"
+
+
+def test_transfer_orbit_brief_covers_charging():
+    from datetime import datetime, timedelta, timezone
+    from app import launchbrief as lb
+    t0 = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    series = [{"time": (t0 + timedelta(hours=h)).isoformat(), "kp": 3.0, "ap": 15.0, "kind": "predicted", "f107": 120}
+              for h in range(-24, 24 * 8, 3)]
+    env = {"time": t0.isoformat(), "xray_flux": 1e-6, "proton_pfu": 0.5, "electron_pfu": 12000.0}
+    b = lb.build(t0.isoformat(), "GTO", None, 0.01, 72.0, False, series, env)
+    assert [p["id"] for p in b["phases"]] == ["ascent", "separation", "transfer"]
+    assert {c["id"] for c in b["criteria"]} == {"nav", "comms", "seu", "charging"}
+    assert b["call"] == "NO-GO" and b["phases"][-1]["driver"] == "Spacecraft charging in transfer"
+
+
+def test_tle_for_finds_catalog_object_and_misses_debris(monkeypatch):
+    import numpy as np
+    monkeypatch.setattr(cola, "cached_catalog", lambda: {"ids": np.array([111, 222]), "lines": [("a1", "a2"), ("b1", "b2")]})
+    assert cola.tle_for(222) == ("b1", "b2")
+    assert cola.tle_for(999) is None
+    assert missions._other_tle(999) == {}
+    assert missions._other_tle(111) == {"other_line1": "a1", "other_line2": "a2"}
+
+
+def test_best_tle_uses_the_assets_choice_not_an_older_catalog_copy(monkeypatch):
+    import numpy as np
+    monkeypatch.setattr(cola, "cached_catalog", lambda: {"ids": np.array([25544]), "lines": [("old1", "old2")]})
+    assert cola.best_tle({"norad_id": 25544, "line1": "new1", "line2": "new2"}) == ("new1", "new2")
+    assert cola.best_tle({"norad_id": 25544, "line1": None}) == ("old1", "old2")
+
+
+def test_constellation_grouping_and_pair_levels():
+    from app import constellations as c
+    assert c.REGISTRY[c.group_of("STARLINK-1234")][0] == "starlink"
+    assert c.REGISTRY[c.group_of("KUIPER-00012")][0] == "kuiper"
+    assert c.group_of("AMAZONAS 2") == c.OTHER
+    assert c.pair_level(0, 0, 1) == 0
+    assert c.pair_level(3, 0, 1) == 1
+    assert c.pair_level(60, 0, 1) == 2
+    assert c.pair_level(10, 5, 1) == 2
+    assert c.pair_level(40, 10, 0.5) == 3
+
+
+def test_constellation_summary_rates_cross_operator_pairs_only():
+    import numpy as np
+    from datetime import datetime, timezone
+    from app import constellations as c
+    names = ["STARLINK-1", "STARLINK-2", "KUIPER-1", "KUIPER-2", "SOMESAT"]
+    rows = [[0, 1, 100, 0.2, 10]] * 30                       # Starlink-Starlink: counted apart
+    rows += [[0, 2, 3600 * h, 0.5, 12] for h in range(20)]     # Starlink-Kuiper under 1 km, 20 in 24 h
+    rows += [[3, 4, 7200, 2.0, 9]]                              # Kuiper-other payload
+    rows = np.array(rows, float)
+    g = np.array([c.group_of(n) for n in names])
+    r = {"start": datetime(2026, 12, 8, tzinfo=timezone.utc), "hours": 24, "catalog_fetched_at": None,
+         "rows": rows, "ga": g[rows[:, 0].astype(int)], "gb": g[rows[:, 1].astype(int)], "names": names,
+         "ids": np.arange(5), "members": [2, 2] + [0] * (len(c.REGISTRY) - 2), "launched_this_year": [0] * len(c.REGISTRY)}
+    out = {x["id"]: x for x in c.summarize(r)}
+    assert out["starlink"]["label"] == "HIGH" and out["kuiper"]["label"] == "HIGH" and out["kuiper"]["intervention"]
+    assert out["starlink"]["intra"] == {"approaches": 30, "close": 30}
+    k = {p["id"]: p for p in out["kuiper"]["counterparts"]}
+    assert k["starlink"]["close"] == 20 and k["other"]["approaches"] == 1
+    assert c.summarize(r, 0, 6)[0]["counterparts"][0]["close"] == 6
+
+
+def test_maneuver_recommendation_picks_the_side_that_can_move():
+    from app import maneuver as mv
+    hst = mv.own({"norad_id": 20580, "name": "HST", "role": "sensor"})
+    jpss = mv.own({"norad_id": 43013, "name": "NOAA 20", "role": "sensor"})
+    assert mv.split_name("COSMOS 2251 DEB [-]") == ("COSMOS 2251 DEB", "-")
+    assert mv.recommend(hst, mv.other("STARLINK-35253", "+"))["mover"] == "other"
+    assert mv.recommend(jpss, mv.other("SL-16 R/B", "-"))["mover"] == "own"
+    assert mv.recommend(jpss, mv.other("ONEWEB-0012", "+"))["mover"] == "coordinate"
+    assert mv.recommend(hst, mv.other("NOAA 17", "-"))["mover"] == "none"
+    assert mv.recommend(hst, mv.other("YAOGAN-3", "+"))["mover"] == "ask"
+    assert mv.other("SOMESAT", None, in_active_catalog=True)["kind"] == "satellite"

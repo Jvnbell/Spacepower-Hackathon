@@ -10,7 +10,7 @@ export function SourceHealth({ noaa, launch }: { noaa: SourceStatus[]; launch: S
       <h3>Data sources</h3>
       <div className="sources">
         {all.map((s) => (
-          <a key={s.id} href={s.url} target="_blank" rel="noreferrer" title={s.error ?? s.url}>
+          <a key={s.id} href={s.url} target="_blank" rel="noreferrer" data-tip={`${s.label}: ${s.status}${s.error ? `\nError: ${s.error}` : ''}\nGreen = live or fresh cache, yellow = stale cache, red = unavailable.\nClick to open the source.`}>
             <i style={{ background: color(s.status) }} />{s.label}
             <span className="muted small"> {s.status}{s.observed ? ` · obs ${fmtTime(s.observed.replace(' ', 'T'))}` : ''}</span>
           </a>

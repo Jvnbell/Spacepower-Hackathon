@@ -1,4 +1,4 @@
-import { sevColor } from '../api'
+import { LEVELS, fmtTime, sevColor } from '../api'
 
 export type TPoint = { time: string; kp: number; sev: number; kind?: string }
 type Mark = { time: string; label: string; color: string }
@@ -25,7 +25,8 @@ export default function Timeline({ points, index, onIndex, marks = [], sevLabel 
       {points.map((p, i) => {
         const h = Math.max(2, (p.kp / 9) * BAR_H)
         return (
-          <g key={p.time} onClick={() => onIndex?.(i)} style={{ cursor: onIndex ? 'pointer' : 'default' }}>
+          <g key={p.time} onClick={() => onIndex?.(i)} style={{ cursor: onIndex ? 'pointer' : 'default' }}
+            data-tip={`${fmtTime(p.time)} · Kp ${p.kp.toFixed(1)}${p.kp >= 5 ? ` (G${Math.min(5, Math.floor(p.kp) - 4)})` : ''} · ${p.kind ?? 'observed'}${sevLabel ? `\n${sevLabel}: ${LEVELS[p.sev] ?? ''}` : ''}${onIndex ? '\nClick to jump here.' : ''}`}>
             <rect x={i * bw} y={0} width={bw} height={H} fill="transparent" />
             <rect x={i * bw + 1} y={TOP + BAR_H - h} width={bw - 2} height={h} fill={gColor(p.kp)}
               opacity={p.kind === 'predicted' || p.kind === 'outlook' ? 0.45 : i === index ? 1 : 0.8} />

@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import audit, coa, cola, events, history, launches, missions, sources
+from . import audit, coa, cola, constellations, events, history, launches, missions, sources
 from .assets import catalog
 from .brief import llm_brief, llm_configured, template_brief
 from .impacts import assess
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 def _refresh_feeds() -> None:
     """Keep cached feeds current with no browser open; each feed's own TTL decides whether it downloads."""
     while True:
-        for job in (sources.live_env, launches.refresh, missions.board, history.refresh):
+        for job in (sources.live_env, launches.refresh, missions.board, history.refresh, constellations.refresh):
             try:
                 job()
             except Exception:
@@ -105,6 +105,13 @@ def live():
             "brief": template_brief(a, out)}
 
 
+@app.post("/api/tle/refresh")
+def refresh_tles():
+    res = cola.refresh_tles()
+    missions.invalidate()
+    return res
+
+
 @app.post("/api/whatif")
 def whatif(w: WhatIf):
     a = assess(_whatif_env(w), list(catalog()))
@@ -175,6 +182,11 @@ def noaa_alerts():
 @app.get("/api/missions")
 def mission_board():
     return missions.board()
+
+
+@app.get("/api/constellations")
+def constellation_board(start_h: float = Query(0, ge=0), end_h: float | None = Query(None, gt=0)):
+    return constellations.board(start_h, end_h)
 
 
 @app.get("/api/launches")
