@@ -123,7 +123,7 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
             <button className="risk-toggle" onClick={() => setDetails(!details)} data-tip="Methods, data sources, every close approach and the rating thresholds">{details ? 'Hide details' : 'Details: data, method and limits'}</button>
             <button className="risk-toggle" onClick={() => setGlobe(!globe)} data-tip="3D view: object COLAs in red, space weather in purple">{globe ? 'Hide globe' : 'Show globe'}</button>
           </div>
-          {globe && <MissionGlobe m={{ ...m, objects: { ...m.objects, approaches: [...(m.objects.approaches ?? [])].sort((a, b) => a.range_km - b.range_km).slice(0, 25) } }} />}
+          {globe && <MissionGlobe m={{ ...m, objects: { ...m.objects, approaches: [...(m.objects.approaches ?? [])].sort((a, b) => a.range_km - b.range_km).slice(0, 25) } }} win={m.kind === 'satellite' && horizon ? [t0 + ws * HOUR, t0 + we * HOUR] : undefined} />}
           {details && (
             <div className="panel risk-details">
               <h3>Other objects</h3>

@@ -57,13 +57,14 @@ function runs(pts: Geo[], hit: (p: Geo) => boolean): Geo[][] {
 }
 const toCart = (r: Geo[]) => r.map((p) => Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.altKm * 1000))
 
-function orbitNow(line1: string, line2: string): Geo[] {
+function orbitNow(line1: string, line2: string, win?: [number, number]): Geo[] {
   const rec = twoline2satrec(line1, line2)
-  const now = Date.now()
   const periodMs = ((2 * Math.PI) / rec.no) * 60000
+  const [a, b] = win ?? [Date.now(), Date.now() + periodMs]
+  const n = Math.min(4000, Math.max(180, Math.ceil((b - a) / 30000)))
   const path: Geo[] = []
-  for (let k = 0; k <= 180; k++) {
-    const d = new Date(now + (k / 180) * periodMs)
+  for (let k = 0; k <= n; k++) {
+    const d = new Date(a + (k / n) * (b - a))
     const pv = propagate(rec, d)
     if (!pv || !pv.position || typeof pv.position === 'boolean') continue
     const g = eciToGeodetic(pv.position, gstime(d))
@@ -110,7 +111,8 @@ function weatherLayer(v: Cesium.Viewer, path: Geo[], m: MissionRisk, tips: Tips)
   return { aurora: zones[0][2].length > 0, saa: zones[1][2].length > 0 }
 }
 
-export default function MissionGlobe({ m }: { m: MissionRisk }) {
+export default function MissionGlobe({ m, win: range }: { m: MissionRisk; win?: [number, number] }) {
+  const [w0, w1] = range ?? [NaN, NaN]
   const el = useRef<HTMLDivElement>(null)
   const viewer = useRef<Cesium.Viewer | null>(null)
   const tipsRef = useRef<Tips>(new WeakMap())
@@ -146,19 +148,25 @@ export default function MissionGlobe({ m }: { m: MissionRisk }) {
     if (!v) return
     v.entities.removeAll()
     const tips: Tips = new WeakMap()
+    const win: [number, number] | undefined = Number.isNaN(w0) ? undefined : [w0, w1]
     tipsRef.current = tips
     const add = (o: Cesium.Entity.ConstructorOptions, tip: string) => { const e = v.entities.add(o); tips.set(e, tip); return e }
     const t = m.track
     let focus: { lon: number; lat: number; alt: number } | null = null
     if (t && 'line1' in t) {
-      const path = orbitNow(t.line1, t.line2)
+      const path = orbitNow(t.line1, t.line2, win)
       weatherLayer(v, path, m, tips)
-      add({ polyline: { positions: toCart(path), width: 2, material: css('#ffffff').withAlpha(0.85) } }, `${m.name}: next orbit\nPropagated with SGP4 from the latest public TLE.`)
+      add({ polyline: { positions: toCart(path), width: 2, material: css('#ffffff').withAlpha(0.85) } }, win ? `${m.name}: predicted path from ${fmtTime(new Date(win[0]).toISOString())} to ${fmtTime(new Date(win[1]).toISOString())}\nPropagated with SGP4 from the latest public TLE.` : `${m.name}: next orbit\nPropagated with SGP4 from the latest public TLE.`)
       if (path.length) {
         const p = path[0]
-        add({ position: Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.altKm * 1000), point: { pixelSize: 12, color: Cesium.Color.WHITE, outlineColor: css('#0d1117'), outlineWidth: 2 }, label: label(`${m.name} (now)`, true) },
-          `${m.name}\n${m.subtitle}\nPosition now: ${p.lat.toFixed(1)}°, ${p.lon.toFixed(1)}°, ${p.altKm.toFixed(0)} km`)
+        add({ position: Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.altKm * 1000), point: { pixelSize: 12, color: Cesium.Color.WHITE, outlineColor: css('#0d1117'), outlineWidth: 2 }, label: label(win ? `${m.name} at window start · ${fmtTime(new Date(win[0]).toISOString())}` : `${m.name} (now)`, true) },
+          `${m.name}\n${m.subtitle}\n${win ? 'Predicted position at window start' : 'Position now'}: ${p.lat.toFixed(1)}°, ${p.lon.toFixed(1)}°, ${p.altKm.toFixed(0)} km`)
         focus = { lon: p.lon, lat: p.lat, alt: p.altKm * 1000 }
+        if (win) {
+          const e = path[path.length - 1]
+          add({ position: Cesium.Cartesian3.fromDegrees(e.lon, e.lat, e.altKm * 1000), point: { pixelSize: 9, color: Cesium.Color.TRANSPARENT, outlineColor: Cesium.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY }, label: { ...label(`Window end · ${fmtTime(new Date(win[1]).toISOString())}`, false), pixelOffset: new Cesium.Cartesian2(12, 14), disableDepthTestDistance: Number.POSITIVE_INFINITY } },
+            `${m.name}\nPredicted position at window end: ${e.lat.toFixed(1)}°, ${e.lon.toFixed(1)}°, ${e.altKm.toFixed(0)} km`)
+        }
       }
       const spots = (m.objects.approaches ?? []).filter((a) => a.lat != null)
       spots.forEach((a, i) => {
@@ -198,7 +206,7 @@ export default function MissionGlobe({ m }: { m: MissionRisk }) {
       focus = { lon: t.pad_lon, lat: t.pad_lat, alt: t.alt_km * 1000 }
     }
     if (focus) v.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(focus.lon, Math.max(-60, Math.min(60, focus.lat)), Math.max(2.2e7, focus.alt * 3.2)) })
-  }, [m])
+  }, [m, w0, w1])
 
   const t = m.track
   const nApp = (m.objects.approaches ?? []).filter((a) => a.lat != null).length
@@ -225,7 +233,7 @@ export default function MissionGlobe({ m }: { m: MissionRisk }) {
       <div className="risk-globe-note">
         {!t ? 'No trajectory to show: the target orbit for this mission is not known.'
           : 'line1' in t
-            ? <>White line: next orbit from the public TLE. Red diamonds are object COLAs: where another catalogued object passes close{nApp === 0 ? ' (none found)' : ''}. Purple glow is space weather, which affects the whole orbit; lime and dark green mark where the orbit crosses the auroral zone and the South Atlantic Anomaly. Hover anything for details.</>
+            ? <>{range ? 'White line: predicted path from the window start (filled dot) to the window end (ring), from the public TLE.' : 'White line: next orbit from the public TLE.'} Red diamonds are object COLAs: where another catalogued object passes close{nApp === 0 ? ' (none found)' : ''}. Purple glow is space weather, which affects the whole orbit; lime and dark green mark where the orbit crosses the auroral zone and the South Atlantic Anomaly. Hover anything for details.</>
             : <>Dashed line: an illustrative first orbit at the assumed altitude and inclination ({t.inc_deg.toFixed(0)}°); the real trajectory is not published. The red diamond is the object crowding check at that altitude; no specific close approach can be predicted before launch. The purple glow is the space weather rating for the first days on orbit. Hover anything for details.</>}
       </div>
     </div>
