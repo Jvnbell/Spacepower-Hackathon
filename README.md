@@ -103,7 +103,7 @@ The app opens on **Mission risk**. Pick a satellite on orbit or an upcoming laun
 - **Globe:** shown by default under the Details button, with a Hide globe control. For a satellite it draws the next orbit from the public TLE and a dot where each predicted close approach happens, colored by that approach's level. For a launch it draws the launch site and an illustrative first orbit at the assumed altitude and inclination, shaded as the band where crowding is checked; the real trajectory is not published.
 - **Thresholds** (in `backend/app/cola.py` and `backend/app/missions.py`) are prototype screening values. This is not a substitute for official conjunction data messages or a launch provider's collision-avoidance screening.
 
-SOCRATES and the active catalog are cached in `backend/data/cola_cache/` and refreshed at most every 8 hours. The bundled snapshot is dated; the Details panel and `/api/sources` show its download time.
+SOCRATES and the active catalog are cached in `backend/data/cola_cache/` and refreshed at most every 2 hours, the shortest interval CelesTrak allows for repeat downloads. The bundled snapshot is dated; the Details panel and `/api/sources` show its download time.
 
 ## Launch COAs
 
@@ -141,7 +141,7 @@ Severity levels: NOMINAL, WATCH, ELEVATED, HIGH, SEVERE.
 |---|---|
 | Live space weather | NOAA SWPC observations, Kp forecast, 27-day outlook, and alerts (`services.swpc.noaa.gov`) |
 | Curated historical Kp, ap, F10.7 | GFZ Potsdam (`kp.gfz-potsdam.de`) via `backend/scripts/fetch_archive.py` |
-| Asset orbits | Public TLEs via `backend/scripts/fetch_assets.py` |
+| Asset orbits | Public TLEs via `backend/scripts/fetch_assets.py`, replaced by newer element sets from the cached CelesTrak active catalog |
 | Thermosphere | NRLMSIS 2.1 through `pymsis` |
 | Historical presets and custom replay | [CelesTrak SW-All.csv](https://celestrak.org/SpaceData/SW-All.csv): three-hourly Kp/ap and daily F10.7 since 1957 |
 | Storm-time index | Kyoto World Data Center quicklook Dst (provisional), [via NOAA SWPC](https://services.swpc.noaa.gov/products/kyoto-dst.json): latest hourly reading and minimum over the last 24 readings |
@@ -150,9 +150,9 @@ Severity levels: NOMINAL, WATCH, ELEVATED, HIGH, SEVERE.
 | Recently launched objects | CelesTrak GP `GROUP=last-30-days` |
 | Close approaches | [CelesTrak SOCRATES](https://celestrak.org/SOCRATES/) `sort-minRange.csv`; fallback: CelesTrak GP `GROUP=active` with own SGP4 screening |
 
-The dashboard requests live assessments every five minutes. The backend caches NOAA feeds in memory for five minutes and saves successful responses to `backend/data/live_cache/`. The repository includes `dst.json` and a `tec.json` summary: when the live GloTEC index is available, the app fetches its latest map and stores only the summary, not the full grid. Launch Library 2 and CelesTrak object responses are stored in `backend/data/launch_cache/` and reused for one and three hours, respectively, before another online fetch.
+The dashboard requests live assessments every five minutes. The backend caches NOAA feeds in memory for five minutes and saves successful responses to `backend/data/live_cache/`. The repository includes `dst.json` and a `tec.json` summary: when the live GloTEC index is available, the app fetches its latest map and stores only the summary, not the full grid. Launch Library 2 and CelesTrak object responses are stored in `backend/data/launch_cache/` and reused for 30 minutes and two hours, respectively, before another online fetch. While online, the API also refreshes expired feeds every 30 minutes in the background, and the dashboard reloads the mission, launch and source panels every 30 minutes. Each cache folder records download times in `meta.json`, so bundled snapshots show their real age after a clone or image build.
 
-The bundled CelesTrak history snapshot is at `backend/data/history/SW-All.csv`. When `/api/sources` is requested online, the backend attempts to refresh it if the file is missing or at least 24 hours old. If a fetch fails or `OFFLINE=1`, the app uses local snapshots when available. The **Data sources** panel shows provenance; cached observations, launch times, and forecasts may be stale. Refer to each linked provider for its data-use and attribution terms.
+The bundled CelesTrak history snapshot is at `backend/data/history/SW-All.csv`. When `/api/sources` is requested online, the backend attempts to refresh it if the file is missing or at least 2 hours old; the background refresh does the same. If a fetch fails or `OFFLINE=1`, the app uses local snapshots when available. The **Data sources** panel shows provenance; cached observations, launch times, and forecasts may be stale. Refer to each linked provider for its data-use and attribution terms.
 
 ## API
 

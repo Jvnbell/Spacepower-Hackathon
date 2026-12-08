@@ -4,6 +4,8 @@ import math
 import pathlib
 from functools import lru_cache
 
+from . import cola
+
 DATA = pathlib.Path(__file__).resolve().parents[1] / "data"
 MU = 3.986004418e14
 R_EARTH_KM = 6378.137
@@ -38,11 +40,29 @@ def orbit_regime(perigee_km: float) -> str:
     return "GEO"
 
 
-@lru_cache(maxsize=1)
+def _epoch(line1: str) -> float:
+    yy = int(line1[18:20])
+    return (2000 + yy if yy < 57 else 1900 + yy) * 1000 + float(line1[20:32])
+
+
 def catalog() -> tuple[dict, ...]:
+    """Mission assets, using the CelesTrak active catalog's element sets when newer than the bundled ones."""
+    cat = cola.cached_catalog()
+    return _catalog(cat["fetched_at"] if cat else None)
+
+
+@lru_cache(maxsize=1)
+def _catalog(active_fetched_at: str | None) -> tuple[dict, ...]:
     raw = json.loads((DATA / "assets_tle.json").read_text())
+    cat = cola.cached_catalog() if active_fetched_at else None
+    index = {int(n): i for i, n in enumerate(cat["ids"])} if cat else {}
     out = []
     for a in raw["assets"]:
+        a = {**a, "tle_source": f"bundled snapshot ({raw['fetched']})"}
+        if a["norad_id"] in index:
+            l1, l2 = cat["lines"][index[a["norad_id"]]]
+            if _epoch(l1) >= _epoch(a["line1"]):
+                a.update(line1=l1, line2=l2, tle_source=f"CelesTrak active catalog ({active_fetched_at})")
         o = _orbit(a["line2"])
         out.append({
             **a, **o,

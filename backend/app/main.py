@@ -1,5 +1,9 @@
 """Space Weather Impact Modeling API."""
+import logging
 import pathlib
+import threading
+import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -13,7 +17,29 @@ from .assets import catalog
 from .brief import llm_brief, llm_configured, template_brief
 from .impacts import assess
 
-app = FastAPI(title="Space Weather Impact Modeling", version="0.1.0")
+REFRESH_S = 30 * 60
+log = logging.getLogger(__name__)
+
+
+def _refresh_feeds() -> None:
+    """Keep cached feeds current with no browser open; each feed's own TTL decides whether it downloads."""
+    while True:
+        for job in (sources.live_env, launches.refresh, missions.board, history.refresh):
+            try:
+                job()
+            except Exception:
+                log.exception("background refresh failed: %s", job.__qualname__)
+        time.sleep(REFRESH_S)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if not sources.OFFLINE:
+        threading.Thread(target=_refresh_feeds, name="feed-refresh", daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Space Weather Impact Modeling", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

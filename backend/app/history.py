@@ -8,12 +8,15 @@ from functools import lru_cache
 
 import httpx
 
+from . import cachemeta
+
 PATH = pathlib.Path(__file__).resolve().parents[1] / "data" / "history" / "SW-All.csv"
 URL = os.environ.get("CELESTRAK_BASE_URL", "https://celestrak.org") + "/SpaceData/SW-All.csv"
 OFFLINE = os.environ.get("OFFLINE", "0") == "1"
 LABEL = "CelesTrak space weather history (Kp, ap, F10.7 since 1957)"
 SOURCE = "CelesTrak SW-All.csv (celestrak.org/SpaceData), observed rows"
-TTL_S = 24 * 3600
+TTL_S = 2 * 3600  # CelesTrak refuses a repeat of the same download within 2 hours
+RETRY_S = 15 * 60
 MAX_DAYS = 14
 PREFIX = "sw-"
 PRESETS = [
@@ -23,11 +26,18 @@ PRESETS = [
     ("1989-03-11", 6, "Quebec blackout storm (Mar 1989)"),
 ]
 _status = {"status": "cache", "error": None}
+_last_try = [0.0]
+
+
+def _age_s() -> float | None:
+    return cachemeta.age_s(PATH.parent, "sw_all")
 
 
 def refresh() -> None:
-    if OFFLINE or (PATH.exists() and time.time() - PATH.stat().st_mtime < TTL_S):
+    age = _age_s()
+    if OFFLINE or (PATH.exists() and age is not None and age < TTL_S) or time.time() - _last_try[0] < RETRY_S:
         return
+    _last_try[0] = time.time()
     try:
         with httpx.Client(transport=httpx.HTTPTransport(local_address="0.0.0.0"), timeout=30,
                           headers={"User-Agent": "space-weather-impact-modeling"}) as c:
@@ -37,6 +47,7 @@ def refresh() -> None:
             raise ValueError("unexpected SW-All.csv header")
         PATH.parent.mkdir(parents=True, exist_ok=True)
         PATH.write_text(r.text)
+        cachemeta.mark(PATH.parent, "sw_all")
         rows.cache_clear()
         _status.update(status="live", error=None)
     except (httpx.HTTPError, ValueError) as e:
@@ -54,9 +65,10 @@ def rows() -> dict[str, dict]:
 def source_health() -> dict:
     data = rows()
     obs = [d for d, r in data.items() if r["F10.7_DATA_TYPE"] in ("OBS", "INT")]
+    age = _age_s()
     return {"id": "celestrak_sw", "label": LABEL, "url": URL,
-            "status": "unavailable" if not data else "cache (fresh)" if _status["status"] == "cache" and time.time() - PATH.stat().st_mtime < TTL_S else _status["status"],
-            "fetched_at": PATH.stat().st_mtime if PATH.exists() else None,
+            "status": "unavailable" if not data else "cache (fresh)" if _status["status"] == "cache" and age is not None and age < TTL_S else _status["status"],
+            "fetched_at": cachemeta.fetched_at(PATH.parent, "sw_all") if PATH.exists() else None,
             "observed": max(obs) if obs else None, "error": _status["error"]}
 
 

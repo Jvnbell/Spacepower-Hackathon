@@ -4,16 +4,18 @@ import math
 import os
 import pathlib
 import time
-from datetime import datetime, timezone
 
 import httpx
+
+from . import cachemeta
 
 CACHE = pathlib.Path(__file__).resolve().parents[1] / "data" / "launch_cache"
 OFFLINE = os.environ.get("OFFLINE", "0") == "1"
 LL2 = os.environ.get("LL2_BASE_URL", "https://ll.thespacedevs.com/2.3.0")
 CELESTRAK = os.environ.get("CELESTRAK_BASE_URL", "https://celestrak.org")
-TTL_S = 3600  # LL2 free tier allows ~15 requests/hour
-CELESTRAK_TTL_S = 3 * 3600  # CelesTrak refuses a repeat of the same query within 2 hours (HTTP 403)
+TTL_S = 30 * 60  # LL2 free tier allows ~15 requests/hour; two feeds every 30 min use 4
+CELESTRAK_TTL_S = 2 * 3600  # CelesTrak refuses a repeat of the same query within 2 hours (HTTP 403)
+RETRY_S = 15 * 60  # do not hammer an unreachable server
 MU_KM = 398600.4418
 R_EARTH_KM = 6378.137
 
@@ -23,6 +25,7 @@ FEEDS = {
     "celestrak_last30": (CELESTRAK + "/NORAD/elements/gp.php?GROUP=last-30-days&FORMAT=json", "CelesTrak GP elements, objects launched in last 30 days"),
 }
 _status: dict[str, str] = {}
+_last_try: dict[str, float] = {}
 
 # Assumed insertion orbits by Launch Library orbit code. Operator can override every value in the UI.
 ORBIT_PROFILES = {
@@ -34,10 +37,12 @@ ORBIT_PROFILES = {
 
 def _get(name: str) -> tuple[object, str]:
     path = CACHE / f"{name}.json"
-    if path.exists() and time.time() - path.stat().st_mtime < (CELESTRAK_TTL_S if name.startswith("celestrak") else TTL_S):
+    age = cachemeta.age_s(CACHE, name)
+    if path.exists() and age is not None and age < (CELESTRAK_TTL_S if name.startswith("celestrak") else TTL_S):
         _status[name] = "cache (fresh)"
         return json.loads(path.read_text()), "live"
-    if not OFFLINE:
+    if not OFFLINE and time.time() - _last_try.get(name, 0) >= RETRY_S:
+        _last_try[name] = time.time()
         try:
             # CelesTrak can stall over IPv6 from some networks; bind IPv4.
             with httpx.Client(transport=httpx.HTTPTransport(local_address="0.0.0.0"), timeout=20,
@@ -47,6 +52,7 @@ def _get(name: str) -> tuple[object, str]:
             data = r.json()
             CACHE.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(data))
+            cachemeta.mark(CACHE, name)
             _status[name] = "live"
             return data, "live"
         except (httpx.HTTPError, ValueError):
@@ -63,10 +69,15 @@ def source_health() -> list[dict]:
     for name, (url, label) in FEEDS.items():
         if name not in _status:
             _get(name)
-        path = CACHE / f"{name}.json"
         out.append({"id": name, "label": label, "url": url, "status": _status[name],
-                    "fetched_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat() if path.exists() else None})
+                    "fetched_at": cachemeta.fetched_at(CACHE, name) if (CACHE / f"{name}.json").exists() else None})
     return out
+
+
+def refresh() -> None:
+    """Download any launch feed whose cache has expired."""
+    for name in FEEDS:
+        _get(name)
 
 
 def _norm(r: dict) -> dict:

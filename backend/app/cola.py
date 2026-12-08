@@ -24,7 +24,7 @@ OFFLINE = os.environ.get("OFFLINE", "0") == "1"
 CELESTRAK = os.environ.get("CELESTRAK_BASE_URL", "https://celestrak.org")
 SOCRATES_URL = CELESTRAK + "/SOCRATES/sort-minRange.csv"
 ACTIVE_URL = CELESTRAK + "/NORAD/elements/gp.php?GROUP=active&FORMAT=tle"
-TTL_S = 8 * 3600        # SOCRATES is recomputed a few times a day; CelesTrak blocks repeat GP downloads inside 2 h
+TTL_S = 2 * 3600        # CelesTrak refuses a repeat of the same download within 2 h
 RETRY_S = 15 * 60       # do not hammer an unreachable server
 SCREEN_KM = 5.0         # SOCRATES reports approaches closer than 5 km; the fallback uses the same volume
 SCREEN_HOURS = 72
@@ -124,13 +124,18 @@ def parse_tles(text: str) -> list[tuple[str, str, str]]:
 
 
 def active_catalog() -> dict | None:
-    """Active-satellite element sets as SGP4 records with perigee/apogee altitudes."""
-    path = CACHE / "active.tle.gz"
+    """Active-satellite element sets as SGP4 records with perigee/apogee altitudes, refreshed when due."""
     raw = _download("active", ACTIVE_URL)
     if raw and len(parse_tles(raw.decode("utf-8", "replace"))) > 100:
         CACHE.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(gzip.compress(raw))
+        (CACHE / "active.tle.gz").write_bytes(gzip.compress(raw))
         _save_meta("active")
+    return cached_catalog()
+
+
+def cached_catalog() -> dict | None:
+    """The active catalog already on disk, without contacting CelesTrak."""
+    path = CACHE / "active.tle.gz"
     if not path.exists():
         return None
     key = _meta().get("active", {}).get("fetched_at")
@@ -293,7 +298,7 @@ def source_health() -> list[dict]:
 
 def best_tle(asset: dict) -> tuple[str, str] | None:
     """Freshest element set we hold for an object: the active catalog if present, else the bundled one."""
-    cat = active_catalog()
+    cat = cached_catalog()
     if cat is not None:
         hit = np.nonzero(cat["ids"] == asset["norad_id"])[0]
         if len(hit):

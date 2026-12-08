@@ -247,3 +247,36 @@ def test_combined_is_higher_of_two_and_says_why():
     assert c["label"] == "LOW" and "other objects could not be assessed" in c["why"]
     assert missions.combine("launch", "L", na, na)["label"] == "NOT ASSESSED"
     assert missions.combine("satellite", "S", missions._part(0, ""), missions._part(0, ""))["label"] == "NONE"
+
+
+def test_bundled_launch_cache_keeps_its_real_age(tmp_path, monkeypatch):
+    from app import cachemeta, launches
+    monkeypatch.setattr(launches, "CACHE", tmp_path)
+    monkeypatch.setattr(launches, "OFFLINE", True)
+    (tmp_path / "ll2_upcoming.json").write_text('{"results": []}')
+    launches._get("ll2_upcoming")
+    assert launches._status["ll2_upcoming"] == "cache (stale)"
+    cachemeta.mark(tmp_path, "ll2_upcoming")
+    launches._get("ll2_upcoming")
+    assert launches._status["ll2_upcoming"] == "cache (fresh)"
+
+
+def test_assets_take_newer_elements_from_active_catalog(monkeypatch):
+    import numpy as np
+    from app import assets
+    iss = next(a for a in assets._catalog(None) if a["norad_id"] == 25544)
+
+    def with_epoch(epoch):
+        cat = {"fetched_at": "2026-12-09T00:00:00+00:00", "ids": np.array([25544]),
+               "lines": [(iss["line1"][:18] + epoch + iss["line1"][32:], iss["line2"])]}
+        monkeypatch.setattr(assets.cola, "cached_catalog", lambda: cat)
+        assets._catalog.cache_clear()
+        return next(a for a in assets.catalog() if a["norad_id"] == 25544)
+
+    try:
+        newer = with_epoch("99365.00000000" if iss["line1"][18:20] >= "57" else "56365.00000000")
+        assert newer["tle_source"].startswith("CelesTrak active catalog") and newer["line1"][18:32] != iss["line1"][18:32]
+        older = with_epoch("57001.00000000")
+        assert older["tle_source"].startswith("bundled snapshot") and older["line1"] == iss["line1"]
+    finally:
+        assets._catalog.cache_clear()

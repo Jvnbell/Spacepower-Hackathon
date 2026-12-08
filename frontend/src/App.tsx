@@ -64,12 +64,17 @@ export default function App() {
   const [alerts, setAlerts] = useState<Alert[]>([])
 
   useEffect(() => {
-    missionApi.board().then(setBoard).catch((e) => setBoardErr(`Mission risk unavailable: ${e}`))
-    coaApi.launches().then(setLaunchRows).catch((e) => setError(String(e)))
-    coaApi.recent().then(setRecent).catch(() => {})
-    coaApi.sources().then(setSrcs).catch(() => {})
-    coaApi.alerts().then(setAlerts).catch(() => {})
+    const load = () => {
+      missionApi.board().then((b) => { setBoard(b); setBoardErr('') }).catch((e) => setBoardErr(`Mission risk unavailable: ${e}`))
+      coaApi.launches().then(setLaunchRows).catch((e) => setError(String(e)))
+      coaApi.recent().then(setRecent).catch(() => {})
+      coaApi.sources().then(setSrcs).catch(() => {})
+      coaApi.alerts().then(setAlerts).catch(() => {})
+    }
+    load()
     coaApi.historyRange().then(setHistRange).catch(() => {})
+    const t = setInterval(load, 1_800_000)
+    return () => clearInterval(t)
   }, [])
 
   useEffect(() => {
