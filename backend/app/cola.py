@@ -19,6 +19,8 @@ import httpx
 import numpy as np
 from sgp4.api import Satrec, SatrecArray
 
+from . import maneuver
+
 CACHE = pathlib.Path(__file__).resolve().parents[1] / "data" / "cola_cache"
 OFFLINE = os.environ.get("OFFLINE", "0") == "1"
 CELESTRAK = os.environ.get("CELESTRAK_BASE_URL", "https://celestrak.org")
@@ -243,7 +245,8 @@ def for_object(asset: dict, all_ids: set[int], now: datetime | None = None) -> d
                 co += 1
                 continue
             mine = r["a"] == nid
-            ap.append({"other_id": r["b"] if mine else r["a"], "other": (r["b_name"] if mine else r["a_name"]).replace(" [+]", "").replace(" [-]", "").strip(),
+            other, status = maneuver.split_name(r["b_name"] if mine else r["a_name"])
+            ap.append({"other_id": r["b"] if mine else r["a"], "other": other, "other_status": status,
                        "tca": r["tca"], "range_km": r["range_km"], "speed_km_s": r["speed_km_s"], "max_prob": r["max_prob"]})
         ap.sort(key=lambda x: x["range_km"])
         end = datetime.fromisoformat(soc["window_end"])
@@ -265,7 +268,10 @@ def for_object(asset: dict, all_ids: set[int], now: datetime | None = None) -> d
     else:
         return {"level": None, "label": "NOT ASSESSED", "summary": "Other objects: not assessed. No conjunction data is available right now.",
                 "method": "No SOCRATES list or satellite catalog available", "approaches": [], "count": 0, "span": None}
-    ap = [{**x, "level": LEVELS[level_for([x])]} for x in ap]
+    me = maneuver.own(asset)
+    ap = [{**x, "level": LEVELS[level_for([x])],
+           "maneuver": maneuver.recommend(me, maneuver.other(x["other"], x.get("other_status"), in_active_catalog="other_status" not in x))}
+          for x in ap]
     lvl = level_for(ap)
     if not ap:
         text = f"No object is predicted to pass within {SCREEN_KM:.0f} km {span}."

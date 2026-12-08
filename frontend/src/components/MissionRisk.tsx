@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import MissionGlobe from './MissionGlobe'
 import ColaWindow from './ColaWindow'
 import ConstellationRisk from './ConstellationRisk'
-import { fmtTime, type Approach, type MissionBoardData, type MissionRisk as M, type RiskPart, type TleRefresh } from '../api'
+import { fmtTime, type Approach, type Maneuver, type ManeuverSide, type MissionBoardData, type MissionRisk as M, type RiskPart, type TleRefresh } from '../api'
 import { levelTip } from '../tips'
 
 export const RISK_COLORS: Record<string, string> = { NONE: '#2ea043', LOW: '#d4c62b', MEDIUM: '#f0883e', HIGH: '#f85149', 'NOT ASSESSED': '#6e7681' }
@@ -37,7 +37,7 @@ function windowed(m: M, a: number, b: number): M {
   if (w.level == null) why += ' It covers only part of the picture: space weather could not be assessed.'
   if ((objects.level ?? 0) >= 1 && (w.level ?? 0) >= 2) why += ' Storm-time drag also makes the close-approach prediction less reliable, so re-check it.'
   const action = lvl === 0 ? 'No action needed.' : [
-    (objects.level ?? 0) >= 2 ? 'Confirm the close approach with the owner/operator and official conjunction messages; prepare an avoidance maneuver decision.' : '',
+    (objects.level ?? 0) >= 2 ? (objects.level ?? 0) >= 3 ? 'Confirm the close approach with official conjunction messages and follow the maneuver recommendation.' : 'Confirm the close approach with the owner/operator and official conjunction messages; prepare an avoidance maneuver decision.' : '',
     (w.level ?? 0) >= 2 ? 'Follow the mission-line actions under Details.' : '',
   ].filter(Boolean).join(' ') || 'Monitor; no action needed yet.'
   return { ...m, objects, level: lvl, label, why, action }
@@ -53,6 +53,37 @@ function Part({ title, p }: { title: string; p: RiskPart }) {
       <div className="risk-part-head"><b data-tip={title.startsWith('Other') ? 'Object COLA: close approaches with other catalogued satellites and debris (CelesTrak SOCRATES or SGP4 screening). Red on the globe.' : 'Space weather: drag, radiation, charging, comms and GNSS effects from NOAA observations and forecasts. Purple on the globe.'}>{title}</b><Badge label={p.label} /></div>
       <p>{p.summary}</p>
     </div>
+  )
+}
+
+const MOVER: Record<Maneuver['mover'], string> = { own: 'Our satellite moves', other: 'Other object moves', coordinate: 'Coordinate: one moves', none: 'Neither can move', ask: 'Check with operator' }
+const canText = (s: ManeuverSide) => (s.can ? 'Can maneuver' : s.can === false ? 'Cannot maneuver' : 'Unknown')
+
+function ManeuverBox({ approaches }: { approaches: Approach[] }) {
+  const high = approaches.filter((a) => a.level === 'HIGH' && a.maneuver).sort((a, b) => a.range_km - b.range_km)
+  if (!high.length) return null
+  const a = high[0], r = a.maneuver!
+  return (
+    <aside className={`maneuver-box mv-${r.mover}`} data-tip="Who should perform the avoidance maneuver for the closest HIGH object COLA in the time window, based on public data on each object's propulsion and status.">
+      <div className="risk-selected">COLA maneuver recommendation</div>
+      <div className="mv-head"><b>{MOVER[r.mover]}</b></div>
+      <div className="muted">{a.other} · {a.range_km.toFixed(2)} km · {fmtTime(a.tca)}</div>
+      {r.mover === 'none' && <div className="mv-none">Neither object can maneuver. No avoidance burn is possible.</div>}
+      <p>{r.text}</p>
+      <table className="mv-sides"><tbody>
+        {[r.own, r.other].map((s, i) => (
+          <tr key={i} data-tip={s.why}><td><b>{s.name}</b><small>{i ? (s.operator ?? s.kind ?? 'other object') : 'selected satellite'}</small></td>
+            <td className={s.can ? 'mv-yes' : s.can === false ? 'mv-no' : 'mv-unk'}>{canText(s)}</td></tr>
+        ))}
+      </tbody></table>
+      <small className="muted">{r.own.why} {r.other.why}</small>
+      {high.length > 1 && (
+        <div className="mv-more"><b>{high.length - 1} more HIGH approach(es) in this window</b>
+          <ul>{high.slice(1, 6).map((x, i) => <li key={i} data-tip={x.maneuver!.text}>{x.other} ({x.range_km.toFixed(2)} km): {MOVER[x.maneuver!.mover]}</li>)}</ul>
+        </div>
+      )}
+      <small className="muted">Built from public data. Confirm with the 18th/19th Space Defense Squadron conjunction data message before any burn.</small>
+    </aside>
   )
 }
 
@@ -136,6 +167,7 @@ export default function MissionRisk({ data, error, onOpenLaunch, onRefreshTle }:
             <ColaWindow t0={t0} horizon={horizon} win={range} onChange={setWin}
               approaches={data.missions.find((x) => x.id === m.id)?.objects.approaches ?? []} />
           )}
+          <div className="risk-top">
           <div className="risk-banner" style={{ borderColor: RISK_COLORS[m.label] }}>
             <div className="risk-selected">Selected mission</div>
             <h2>{m.name}</h2>
@@ -149,6 +181,8 @@ export default function MissionRisk({ data, error, onOpenLaunch, onRefreshTle }:
               </div>
             </div>
             <div className="risk-action"><b>What to do:</b> {m.action}</div>
+          </div>
+          {m.kind === 'satellite' && m.objects.label === 'HIGH' && <ManeuverBox approaches={m.objects.approaches ?? []} />}
           </div>
           <div className="risk-parts">
             <Part title="Other objects (collision avoidance)" p={m.objects} />
@@ -166,10 +200,11 @@ export default function MissionRisk({ data, error, onOpenLaunch, onRefreshTle }:
               {m.objects.note && <div className="muted">{m.objects.note}</div>}
               {m.objects.approaches && m.objects.approaches.length > 0 && (
                 <table className="recent">
-                  <thead><tr><th>Object</th><th>Closest approach</th><th>Miss distance</th><th>Speed</th><th>Worst-case chance</th></tr></thead>
+                  <thead><tr><th>Object</th><th>Closest approach</th><th>Miss distance</th><th>Speed</th><th>Worst-case chance</th><th>Who should move</th></tr></thead>
                   <tbody>{m.objects.approaches.slice(0, 8).map((a, i) => (
                     <tr key={i}><td>{a.other}</td><td>{fmtTime(a.tca)}</td><td>{a.range_km.toFixed(2)} km</td><td>{a.speed_km_s.toFixed(1)} km/s</td>
-                      <td>{a.max_prob == null ? 'not computed' : a.max_prob > 0 ? `1 in ${Math.round(1 / a.max_prob).toLocaleString()}` : '0'}</td></tr>
+                      <td>{a.max_prob == null ? 'not computed' : a.max_prob > 0 ? `1 in ${Math.round(1 / a.max_prob).toLocaleString()}` : '0'}</td>
+                      <td data-tip={a.maneuver?.text}>{a.maneuver ? MOVER[a.maneuver.mover] : 'n/a'}</td></tr>
                   ))}</tbody>
                 </table>
               )}

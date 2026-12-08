@@ -365,3 +365,16 @@ def test_constellation_summary_rates_cross_operator_pairs_only():
     k = {p["id"]: p for p in out["kuiper"]["counterparts"]}
     assert k["starlink"]["close"] == 20 and k["other"]["approaches"] == 1
     assert c.summarize(r, 0, 6)[0]["counterparts"][0]["close"] == 6
+
+
+def test_maneuver_recommendation_picks_the_side_that_can_move():
+    from app import maneuver as mv
+    hst = mv.own({"norad_id": 20580, "name": "HST", "role": "sensor"})
+    jpss = mv.own({"norad_id": 43013, "name": "NOAA 20", "role": "sensor"})
+    assert mv.split_name("COSMOS 2251 DEB [-]") == ("COSMOS 2251 DEB", "-")
+    assert mv.recommend(hst, mv.other("STARLINK-35253", "+"))["mover"] == "other"
+    assert mv.recommend(jpss, mv.other("SL-16 R/B", "-"))["mover"] == "own"
+    assert mv.recommend(jpss, mv.other("ONEWEB-0012", "+"))["mover"] == "coordinate"
+    assert mv.recommend(hst, mv.other("NOAA 17", "-"))["mover"] == "none"
+    assert mv.recommend(hst, mv.other("YAOGAN-3", "+"))["mover"] == "ask"
+    assert mv.other("SOMESAT", None, in_active_catalog=True)["kind"] == "satellite"

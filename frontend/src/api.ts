@@ -138,7 +138,9 @@ export const coaApi = {
 }
 
 export type TleRefresh = { downloaded: boolean; fetched_at: string | null; error: string | null; next_allowed_s: number | null; offline: boolean }
-export type Approach = { other_id: number; other: string; tca: string; range_km: number; speed_km_s: number; max_prob: number | null; level?: string; lat?: number; lon?: number; alt_km?: number; other_line1?: string; other_line2?: string }
+export type Approach = { other_id: number; other: string; tca: string; range_km: number; speed_km_s: number; max_prob: number | null; level?: string; lat?: number; lon?: number; alt_km?: number; other_line1?: string; other_line2?: string; other_status?: string | null; maneuver?: Maneuver }
+export type ManeuverSide = { name: string; can: boolean | null; why: string; kind?: string; operator?: string | null }
+export type Maneuver = { own: ManeuverSide; other: ManeuverSide; mover: 'own' | 'other' | 'coordinate' | 'none' | 'ask'; text: string }
 export type RiskPart = {
   level: number | null; label: string; summary: string; method?: string; note?: string; count?: number | null; kp?: number | null
   window_start?: string; window_end?: string
