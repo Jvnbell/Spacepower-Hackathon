@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import MissionGlobe from './MissionGlobe'
 import { fmtTime, type MissionBoardData, type MissionRisk as M, type RiskPart } from '../api'
 
 export const RISK_COLORS: Record<string, string> = { NONE: '#2ea043', LOW: '#d4c62b', MEDIUM: '#f0883e', HIGH: '#f85149', 'NOT ASSESSED': '#6e7681' }
@@ -21,6 +22,7 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
   const [kind, setKind] = useState<'satellite' | 'launch'>('satellite')
   const [sel, setSel] = useState<string | null>(null)
   const [details, setDetails] = useState(false)
+  const [globe, setGlobe] = useState(true)
   const list = useMemo(() => (data?.missions ?? []).filter((m) => m.kind === kind)
     .sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label)), [data, kind])
   useEffect(() => { if (list.length && !list.some((m) => m.id === sel)) setSel(list[0].id) }, [list, sel])
@@ -63,7 +65,11 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
             <Part title="Other objects (collision avoidance)" p={m.objects} />
             <Part title="Space weather" p={m.weather} />
           </div>
-          <button className="risk-toggle" onClick={() => setDetails(!details)}>{details ? 'Hide details' : 'Details: data, method and limits'}</button>
+          <div className="risk-toggles">
+            <button className="risk-toggle" onClick={() => setDetails(!details)}>{details ? 'Hide details' : 'Details: data, method and limits'}</button>
+            <button className="risk-toggle" onClick={() => setGlobe(!globe)}>{globe ? 'Hide globe' : 'Show globe'}</button>
+          </div>
+          {globe && <MissionGlobe m={m} />}
           {details && (
             <div className="panel risk-details">
               <h3>Other objects</h3>

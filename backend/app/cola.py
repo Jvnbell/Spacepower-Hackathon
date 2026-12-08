@@ -142,7 +142,7 @@ def active_catalog() -> dict | None:
         epochs = [s.jdsatepoch + s.jdsatepochF for s in sats]
         _memo["active"] = (key, {"names": [n for n, _, _ in tles], "sats": sats, "ids": np.array([s.satnum for s in sats]),
                                  "perigee": a * (1 - ecc) - R_EARTH, "apogee": a * (1 + ecc) - R_EARTH,
-                                 "fetched_at": key, "median_epoch_jd": float(np.median(epochs))})
+                                 "lines": [(l1, l2) for _, l1, l2 in tles], "fetched_at": key, "median_epoch_jd": float(np.median(epochs))})
     return _memo["active"][1]
 
 
@@ -248,6 +248,7 @@ def for_object(asset: dict, all_ids: set[int], now: datetime | None = None) -> d
     else:
         return {"level": None, "label": "NOT ASSESSED", "summary": "Other objects: not assessed. No conjunction data is available right now.",
                 "method": "No SOCRATES list or satellite catalog available", "approaches": [], "count": 0, "span": None}
+    ap = [{**x, "level": LEVELS[level_for([x])]} for x in ap]
     lvl = level_for(ap)
     if not ap:
         text = f"No object is predicted to pass within {SCREEN_KM:.0f} km {span}."
@@ -288,3 +289,28 @@ def source_health() -> list[dict]:
         out.append({"id": f"cola_{name}", "label": label, "url": url, "status": status,
                     "fetched_at": m.get(name, {}).get("fetched_at"), "error": _error.get(name)})
     return out
+
+
+def best_tle(asset: dict) -> tuple[str, str] | None:
+    """Freshest element set we hold for an object: the active catalog if present, else the bundled one."""
+    cat = active_catalog()
+    if cat is not None:
+        hit = np.nonzero(cat["ids"] == asset["norad_id"])[0]
+        if len(hit):
+            return cat["lines"][int(hit[0])]
+    return (asset["line1"], asset["line2"]) if asset.get("line1") else None
+
+
+def locate(tle: tuple[str, str], iso: str) -> dict | None:
+    """Sub-satellite point and altitude at a time, for plotting where an approach happens."""
+    t = datetime.fromisoformat(iso)
+    jd = _jd(t)
+    e, r, _ = Satrec.twoline2rv(*tle).sgp4(jd, 0.0)
+    if e:
+        return None
+    x, y, z = r
+    d = jd - 2451545.0
+    gmst = np.radians((280.46061837 + 360.98564736629 * d) % 360)
+    lon = (np.degrees(np.arctan2(y, x) - gmst) + 180) % 360 - 180
+    rad = float(np.linalg.norm(r))
+    return {"lat": round(float(np.degrees(np.arcsin(z / rad))), 3), "lon": round(float(lon), 3), "alt_km": round(rad - R_EARTH, 1)}

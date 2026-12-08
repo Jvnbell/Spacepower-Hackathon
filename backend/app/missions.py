@@ -102,6 +102,12 @@ def combine(kind: str, name: str, objects: dict, weather: dict) -> dict:
     return {"level": lvl, "label": label, "why": why, "action": action}
 
 
+def _assumed_inc(l: dict) -> float:
+    """Illustrative inclination for the globe only; Launch Library does not publish it."""
+    lat = abs(l["pad_lat"] or 0.0)
+    return {"SSO": 97.5, "PO": 90.0}.get(l["orbit"], max(lat, 28.5) if l["orbit"] != "ISS" else 51.6)
+
+
 _board: tuple[float, dict] | None = None
 
 
@@ -127,8 +133,12 @@ def _build() -> dict:
     for a in assets:
         objects = cola.for_object(a, ids, now)
         weather = weather_for_asset(a["norad_id"], now_a, peak_a, out["peak_time"])
+        tle = cola.best_tle(a)
+        if tle:
+            objects = {**objects, "approaches": [{**x, **(cola.locate(tle, x["tca"]) or {})} for x in objects["approaches"]]}
         missions.append({"id": f"sat:{a['norad_id']}", "kind": "satellite", "name": a["name"],
                          "subtitle": f"{a['mission']} · {a['regime']} · {a['alt_km']:.0f} km",
+                         "track": {"line1": tle[0], "line2": tle[1]} if tle else None,
                          "objects": objects, "weather": weather, **combine("satellite", a["name"], objects, weather)})
     series = coa.forecast_series()
     for l in launches.upcoming():
@@ -140,7 +150,9 @@ def _build() -> dict:
         missions.append({"id": f"launch:{l['id']}", "kind": "launch", "name": l["name"],
                          "subtitle": f"Launch {start[:16].replace('T', ' ')}Z{'' if l['date_firm'] else ' (date not firm)'} · {l['provider']} · {l['orbit']}"
                                      + (f" · ~{l['insertion_alt_km']:.0f} km (assumed)" if l["insertion_alt_km"] else ""),
-                         "net": start, "objects": objects, "weather": weather, **combine("launch", l["name"], objects, weather)})
+                         "net": start, "track": {"alt_km": l["insertion_alt_km"], "inc_deg": _assumed_inc(l), "pad_lat": l["pad_lat"], "pad_lon": l["pad_lon"],
+                                                 "pad": l["pad"], "band_km": cola.BAND_KM} if l["insertion_alt_km"] and l["pad_lat"] is not None else None,
+                         "objects": objects, "weather": weather, **combine("launch", l["name"], objects, weather)})
     return {"generated_at": now.isoformat(timespec="seconds"), "missions": missions,
             "thresholds": [
                 "Combined risk is the higher of the two checks.",

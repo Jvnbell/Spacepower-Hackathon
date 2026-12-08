@@ -126,15 +126,16 @@ export const coaApi = {
   historyRange: () => req<{ start: string | null; end: string | null; max_days: number; source: string }>('/api/history/range'),
 }
 
-export type Approach = { other_id: number; other: string; tca: string; range_km: number; speed_km_s: number; max_prob: number | null }
+export type Approach = { other_id: number; other: string; tca: string; range_km: number; speed_km_s: number; max_prob: number | null; level?: string; lat?: number; lon?: number; alt_km?: number }
 export type RiskPart = {
-  level: number | null; label: string; summary: string; method?: string; note?: string
+  level: number | null; label: string; summary: string; method?: string; note?: string; count?: number | null
   approaches?: Approach[]
   lines?: { id: string; mission: string; level: string; impact: string; action: string }[]
   eval?: CoaEval
 }
 export type MissionRisk = {
   id: string; kind: 'satellite' | 'launch'; name: string; subtitle: string; net?: string
+  track?: { line1: string; line2: string } | { alt_km: number; inc_deg: number; pad_lat: number; pad_lon: number; pad: string | null; band_km: number } | null
   level: number | null; label: string; why: string; action: string; objects: RiskPart; weather: RiskPart
 }
 export type MissionBoardData = { generated_at: string; missions: MissionRisk[]; thresholds: string[] }

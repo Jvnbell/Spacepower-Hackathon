@@ -136,3 +136,7 @@ main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(380px, 1fr
 .risk-open { margin-top: 8px; background: #1f6feb; border-color: #1f6feb; color: #fff; }
 .risk-details { line-height: 1.5; }
 .risk-details ul { margin: 4px 0 8px; padding-left: 18px; }
+.risk-toggles { display: flex; gap: 8px; }
+.risk-globe { padding: 0; overflow: hidden; flex: 0 0 auto; }
+.risk-globe .globe { height: 420px; }
+.risk-globe-note { padding: 8px 12px; color: #8b949e; font-size: 12.5px; line-height: 1.4; }
