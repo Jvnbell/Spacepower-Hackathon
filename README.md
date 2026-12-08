@@ -114,6 +114,16 @@ SOCRATES and the active catalog are cached in `backend/data/cola_cache/` and ref
 - **Forecast coverage:** the 3-day NOAA Kp forecast is extended with daily values from the 27-day NOAA outlook at lower confidence. The planner does not score launches whose exposure window falls outside the available series or whose orbit is classified as not having extended low-altitude exposure. The Starlink COA replay uses archived GFZ observations as a hindsight forecast, not a forecast available before launch.
 - **Recently launched objects:** CelesTrak GP elements for objects launched in the last 30 days are grouped by international launch designator and matched to Launch Library 2 recent launches. For the lowest tracked object in a group below 700 km perigee, the planner scales TLE-derived decay by the forecast-to-current density ratio when the next 72 h are covered. This is a custody and decay screening estimate, not a precise reentry prediction.
 
+
+### Go/No-Go briefing and mission phases
+
+Each launch, including the Starlink replay, opens with a space weather Go/No-Go call. The **Go/No-Go** column in the launch table shows the same call.
+
+- **Commit criteria:** navigation and tracking (forecast G-scale, plus R3+ flares), range comms and telemetry (R-scale, G3+ scintillation, NOAA R1–R2/R3+ odds), avionics single-event upsets (S-scale, NOAA S1+ odds), insertion-orbit drag (the COA-1 drag evaluation), and spacecraft charging for GTO, GEO, MEO and HEO missions (≥2 MeV electrons). GO covers NOMINAL and WATCH, CAUTION is ELEVATED, and NO-GO is HIGH or worse. These thresholds are planning defaults, not a range's published launch commit criteria.
+- **Checkpoints:** L-24h, L-3h and L-0. For upcoming launches every checkpoint shows the call projected from the current data. In the Starlink replay each checkpoint uses archived Kp up to that time, held constant afterward: GO at L-24h and NO-GO at L-3h.
+- **Phases:** ascent (T+0 to 10 min), separation and first contact (to T+2 h), early orbit and checkout (to the end of the exposure window), and orbit raising (48 h after that, showing the drag if raising slips). Transfer orbits replace the last two phases with transfer and checkout. Each phase lists its hazards, worst driver and action.
+- GOES X-ray and proton readings count for 24 h, and NOAA daily odds cover only the 3-day outlook. Outside those limits, the affected criteria show NOT ASSESSED.
+
 ## Mission lines
 
 | Mission | Driver | Model |
@@ -161,7 +171,7 @@ The bundled CelesTrak history snapshot is at `backend/data/history/SW-All.csv`. 
 | Route | Result |
 |---|---|
 | `GET /api/launches` | Upcoming launch rows with drag risk when assessable |
-| `GET /api/launches/{launch_id}/coa` | Launch COAs and exposure series; optional `alt_km` (150–2,000), `exposure_h` (3–240), and `bc` (>0 to 0.2 m²/kg) |
+| `GET /api/launches/{launch_id}/coa` | Launch COAs, Go/No-Go briefing (`brief`) and exposure series; optional `alt_km` (150–2,000), `exposure_h` (3–240), and `bc` (>0 to 0.2 m²/kg) |
 | `GET /api/coa/replay/{event_id}` | Hindsight COAs for an event with a deployment asset, e.g. `starlink-2022` |
 | `GET /api/recent-objects` | Matched launch groups with recent-object screening |
 | `GET /api/history/range` | CelesTrak archive bounds (`start`, `end`, or `null` if unavailable), `max_days` (14), and `source` |

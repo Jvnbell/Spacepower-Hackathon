@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { fmtTime, sevColor, type Coa, type CoaResult } from '../api'
+import LaunchBrief from './LaunchBrief'
 
 type Props = {
   r: CoaResult
@@ -60,6 +61,7 @@ export default function CoaBoard({ r, decisions, onDecide }: Props) {
         <div className="small">{r.start ? fmtTime(r.start) : l.net && fmtTime(l.net)} {!l.date_firm && <span className="warn">date not firm</span>} · {l.status}</div>
         <div className="small muted">{l.insertion_note}</div>
       </div>
+      {r.brief && <LaunchBrief b={r.brief} />}
       {r.status !== 'assessed' && <div className="callout info">{r.message}</div>}
       {r.coas.map((c) => <CoaCard key={c.id} c={c} rec={c.id === r.recommended} decision={decisions[c.id]} onDecide={onDecide} />)}
       {(r.launch_factors?.length ?? 0) > 0 && (

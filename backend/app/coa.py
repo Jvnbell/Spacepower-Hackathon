@@ -208,28 +208,44 @@ def for_launch(launch: dict, alt_km: float | None = None, bc: float | None = Non
     alt = alt_km if alt_km is not None else launch["insertion_alt_km"]
     meta = {k: launch[k] for k in ("id", "name", "net", "window_start", "status", "orbit", "provider", "rocket", "pad", "location",
                                      "date_firm", "insertion_note", "drag_relevant")}
-    if not alt or not launch["drag_relevant"]:
-        return {"launch": meta, "status": "not_applicable", "coas": [], "plan": None, "recommended": None,
-                "message": f"{launch['orbit']} mission: no extended low-altitude exposure, so drag COAs do not apply. Radiation/charging still apply in the Live view."}
     env = sources.live_env()
     start = launch["window_start"] or launch["net"]
+    brief = _brief(launch, env, forecast_series(), alt, bc, exposure_h)
+    if not alt or not launch["drag_relevant"]:
+        return {"launch": meta, "status": "not_applicable", "coas": [], "plan": None, "recommended": None, "brief": brief,
+                "message": f"{launch['orbit']} mission: no extended low-altitude exposure, so drag COAs do not apply. See the Go/No-Go briefing for radiation, comms and charging."}
     res = build_coas(launch["name"], start, alt, bc or launch["bc"], forecast_series(), env["f107"], env["f107a"],
                      exposure_h or DEFAULT_EXPOSURE_H, _launch_factors(_dt(start)))
     if not launch["date_firm"]:
         res["assumptions"].insert(0, f"Launch date precision is '{launch['net_precision']}'; NET date used as a placeholder.")
     res["assumptions"].insert(0, launch["insertion_note"])
-    return {"launch": meta, **res}
+    return {"launch": meta, **res, "brief": brief}
+
+
+def _brief(launch: dict, env: dict, series: list[dict], alt_km=None, bc=None, exposure_h=None, days=None) -> dict | None:
+    from .launchbrief import build
+    start = launch["window_start"] or launch["net"]
+    if not start:
+        return None
+    if days is None:
+        days = sources.outlook(datetime.now(timezone.utc).isoformat())["days"]
+    return build(start, launch["orbit"], alt_km if alt_km is not None else launch["insertion_alt_km"], bc or launch["bc"],
+                 exposure_h or DEFAULT_EXPOSURE_H, bool(launch["drag_relevant"] and (alt_km or launch["insertion_alt_km"])),
+                 series, env, days, env["f107"], env["f107a"], now=datetime.now(timezone.utc))
 
 
 def launch_board() -> list[dict]:
     now = datetime.now(timezone.utc)
     series = forecast_series()
     env = sources.live_env()
+    days = sources.outlook(now.isoformat())["days"]
     out = []
     for l in launches.upcoming():
         start = l["window_start"] or l["net"]
         row = {k: l[k] for k in ("id", "name", "net", "status", "orbit", "provider", "location", "date_firm", "insertion_alt_km", "drag_relevant")}
         row["severity"], row["level"], row["kp_max"] = None, "N/A", None
+        b = _brief(l, env, series, days=days) if start and _dt(start) >= now - timedelta(hours=6) else None
+        row["call"], row["call_driver"] = (b["call"], next((c["name"] for c in b["criteria"] if b["severity"] and c["severity"] == b["severity"]), None)) if b else (None, None)
         if start and l["drag_relevant"] and l["insertion_alt_km"] and _dt(start) >= now - timedelta(hours=6):
             ev = evaluate(l["insertion_alt_km"], l["bc"], _dt(start), DEFAULT_EXPOSURE_H, series, env["f107"], env["f107a"])
             if ev:
@@ -249,6 +265,9 @@ def replay_coas(event_id: str = "starlink-2022") -> dict:
     first = series[0]
     res = build_coas(dep["name"], dep["deploy_time"], dep["alt_km"], dep["bc"], series, first["f107"], first["f107a"])
     res["assumptions"].insert(0, "Hindsight replay: archived observed Kp is used as a perfect forecast. Real decisions would use the NOAA forecast issued at the time.")
+    from .launchbrief import build
+    res["brief"] = build(dep["deploy_time"], "LEO", dep["alt_km"], dep["bc"], DEFAULT_EXPOSURE_H, True, series,
+                         f107=first["f107"], f107a=first["f107a"], hindsight=True)
     return {"launch": {"id": event_id, "name": ev["title"], "net": dep["deploy_time"], "window_start": dep["deploy_time"],
                        "status": "Historical", "orbit": "LEO", "provider": "SpaceX", "rocket": "Falcon 9 Block 5",
                        "pad": "LC-39A", "location": "Kennedy Space Center", "date_firm": True,

@@ -280,3 +280,38 @@ def test_assets_take_newer_elements_from_active_catalog(monkeypatch):
         assert older["tle_source"].startswith("bundled snapshot") and older["line1"] == iss["line1"]
     finally:
         assets._catalog.cache_clear()
+
+
+def test_go_no_go_thresholds():
+    from app import launchbrief as lb
+    assert [lb.call(s) for s in (0, 1, 2, 3, 4, None)] == ["GO", "GO", "CAUTION", "NO-GO", "NO-GO", None]
+    assert lb.nav(0, 2.0, None)["call"] == "GO" and lb.nav(3, 7.0, None)["call"] == "CAUTION" and lb.nav(4, 8.0, None)["call"] == "NO-GO"
+    assert lb.comms(0, 3, None)["call"] == "NO-GO"
+    assert lb.comms(0, 0, {"r1_r2_prob": 40, "r3_plus_prob": 30})["call"] == "CAUTION"
+    assert lb.seu(None, None)["call"] is None
+    assert lb.seu(None, {"s1_plus_prob": 60})["call"] == "CAUTION" and lb.seu(3, None)["call"] == "NO-GO"
+    assert lb.charging(15000, 0)["call"] == "NO-GO" and lb.charging(500, 1)["call"] == "GO"
+
+
+def test_starlink_replay_brief_flips_to_no_go_before_launch():
+    from app import coa
+    b = coa.replay_coas("starlink-2022")["brief"]
+    calls = {c["label"]: c["call"] for c in b["checkpoints"]}
+    assert calls["L-24h"] == "GO" and calls["L-3h"] == "NO-GO"
+    assert b["call"] == "NO-GO"
+    phases = {p["id"]: p for p in b["phases"]}
+    assert list(phases) == ["ascent", "separation", "early_orbit", "raising"]
+    assert phases["early_orbit"]["call"] == "NO-GO" and phases["ascent"]["call"] == "GO"
+
+
+def test_transfer_orbit_brief_covers_charging():
+    from datetime import datetime, timedelta, timezone
+    from app import launchbrief as lb
+    t0 = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    series = [{"time": (t0 + timedelta(hours=h)).isoformat(), "kp": 3.0, "ap": 15.0, "kind": "predicted", "f107": 120}
+              for h in range(-24, 24 * 8, 3)]
+    env = {"time": t0.isoformat(), "xray_flux": 1e-6, "proton_pfu": 0.5, "electron_pfu": 12000.0}
+    b = lb.build(t0.isoformat(), "GTO", None, 0.01, 72.0, False, series, env)
+    assert [p["id"] for p in b["phases"]] == ["ascent", "separation", "transfer"]
+    assert {c["id"] for c in b["criteria"]} == {"nav", "comms", "seu", "charging"}
+    assert b["call"] == "NO-GO" and b["phases"][-1]["driver"] == "Spacecraft charging in transfer"

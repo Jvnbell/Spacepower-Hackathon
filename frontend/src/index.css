@@ -140,3 +140,15 @@ main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(380px, 1fr
 .risk-globe { padding: 0; overflow: hidden; flex: 0 0 auto; }
 .risk-globe .globe { height: 420px; }
 .risk-globe-note { padding: 8px 12px; color: #8b949e; font-size: 12.5px; line-height: 1.4; }
+.launch-brief .brief-head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+.badge.call-big { font-size: 18px; padding: 6px 14px; }
+.checkpoints { display: flex; gap: 8px; flex: 1; }
+.checkpoint { flex: 1; background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 4px 8px; }
+.criteria { width: 100%; border-collapse: collapse; font-size: 12px; }
+.criteria td { padding: 4px; border-top: 1px solid #21262d; vertical-align: top; }
+.criteria td:first-child { width: 110px; white-space: nowrap; }
+.phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; margin: 4px 0; }
+.phase { background: #0d1117; border: 1px solid #21262d; border-top: 4px solid; border-radius: 6px; padding: 6px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
+.phase.open { border-color: #58a6ff; }
+.phase-name { font-weight: 700; font-size: 12px; }
+.phase-detail { background: #0d1117; border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }

@@ -84,7 +84,7 @@ export type Alert = { id: string; product_id: string; issued: string; headline: 
 export type LaunchRow = {
   id: string; name: string; net: string; status: string; orbit: string; provider: string; location: string
   date_firm: boolean; insertion_alt_km: number | null; drag_relevant: boolean; severity: number | null; level: string
-  kp_max: number | null; confidence?: string
+  kp_max: number | null; confidence?: string; call?: GoCall; call_driver?: string | null
 }
 export type CoaEval = {
   kp_max: number; kp_max_time: string; g: number; ap_eff: number; confidence: string; alt_km: number; bc: number
@@ -95,13 +95,23 @@ export type Coa = {
   id: string; title: string; kind: string; eval: CoaEval | null; summary: string; actions: string[]; tradeoffs: string[]
   feasible: boolean; delay_h: number; alt_delta_km: number; severity: number | null; level: string
 }
+export type GoCall = 'GO' | 'CAUTION' | 'NO-GO' | null
+export type Hazard = { id: string; name: string; severity: number | null; level: string; call: GoCall; detail: string; action: string }
+export type LaunchPhase = {
+  id: string; name: string; start: string; end: string; t_plus_h: [number, number]; severity: number | null; level: string
+  call: GoCall; driver: string | null; action: string; hazards: Hazard[]
+}
+export type Checkpoint = { label: string; time: string; basis: string; status: 'projected' | 'due' | 'hindsight'; call: GoCall; severity: number | null; driver: string | null }
+export type LaunchBriefData = { call: GoCall; severity: number | null; level: string; criteria: Hazard[]; phases: LaunchPhase[]; checkpoints: Checkpoint[]; note: string }
+export const CALL_COLORS: Record<string, string> = { GO: '#2ea043', CAUTION: '#f0883e', 'NO-GO': '#f85149' }
+export const callColor = (c: GoCall) => (c ? CALL_COLORS[c] : '#30363d')
 export type SeriesPoint = { time: string; kp: number; ap: number; kind: string }
 export type CoaResult = {
   launch: { id: string; name: string; net: string; window_start: string | null; status: string; orbit: string; provider: string
     rocket: string; pad: string; location: string; date_firm: boolean; insertion_note: string; drag_relevant: boolean }
   status: 'assessed' | 'beyond_horizon' | 'not_applicable'; message?: string; start?: string; alt_km?: number; bc?: number
   exposure_h?: number; forecast_horizon?: string; plan: CoaEval | null; coas: Coa[]; recommended: string | null
-  assumptions?: string[]; launch_factors?: string[]; series?: SeriesPoint[]
+  assumptions?: string[]; launch_factors?: string[]; series?: SeriesPoint[]; brief?: LaunchBriefData | null
 }
 export type RecentGroup = {
   launch_designator: string; launch: { name: string; net: string; orbit: string; provider: string }
