@@ -17,6 +17,7 @@ Use case: **Space Weather Mission Impact**. *Space weather events can degrade sa
 Kubernetes with Helm (chart in `deploy/charts/swim`). Build the image and push it to a registry the cluster can pull from:
 
 ```bash
+docker login registry1.dso.mil   # the UI build stage uses the Iron Bank nodejs26 image
 docker build -t <registry>/spacepower-hackathon:0.1.0 .
 docker push <registry>/spacepower-hackathon:0.1.0
 ```

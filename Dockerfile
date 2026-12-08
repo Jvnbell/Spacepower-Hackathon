@@ -1,8 +1,11 @@
-FROM node:26 AS web
-WORKDIR /web
-COPY frontend/package.json frontend/package-lock.json ./
+# Hardened Node from Iron Bank; pulling it needs a registry1.dso.mil login.
+FROM registry1.dso.mil/ironbank/opensource/nodejs/nodejs26:26.7.0-npm12-yarn4-slim AS web
+# The image runs as the non-root node user, so build inside its home directory.
+RUN mkdir /home/node/web
+WORKDIR /home/node/web
+COPY --chown=node:0 frontend/package.json frontend/package-lock.json ./
 RUN npm ci
-COPY frontend/ ./
+COPY --chown=node:0 frontend/ ./
 RUN npm run build
 
 FROM python:3.12-slim
@@ -11,7 +14,7 @@ WORKDIR /app
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/ backend/
-COPY --from=web /web/dist frontend/dist
+COPY --from=web /home/node/web/dist frontend/dist
 RUN mkdir -p backend/data/audit && chown -R app:app backend/data
 USER app
 WORKDIR /app/backend
