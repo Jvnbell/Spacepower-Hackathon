@@ -1,3 +1,5 @@
+<p align="center"><img src="frontend/public/swim-patch.svg" alt="SWIM: Space Weather Impact Modeling patch" width="220"></p>
+
 # Spacepower-Hackathon: Space Weather Impact Modeling
 
 Turns NOAA space weather observations and forecasts into mission impact assessments and launch planning options, with reasoning and an operator approve/reject step.

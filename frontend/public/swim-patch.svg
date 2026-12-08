@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500">
+  <defs>
+    <radialGradient id="space" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#13213a"/><stop offset="1" stop-color="#070a10"/></radialGradient>
+    <radialGradient id="earth" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#6cb6ff"/><stop offset="0.55" stop-color="#1f6feb"/><stop offset="1" stop-color="#0a2552"/></radialGradient>
+    <radialGradient id="sun" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd166"/><stop offset="0.35" stop-color="#ffb347" stop-opacity="0.6"/><stop offset="1" stop-color="#ff8c42" stop-opacity="0"/></radialGradient>
+    <linearGradient id="dol" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9ecbff"/></linearGradient>
+    <linearGradient id="ribbon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f81f7"/><stop offset="1" stop-color="#1a4fb8"/></linearGradient>
+    <clipPath id="inner"><circle cx="250" cy="250" r="172"/></clipPath>
+    <path id="top" d="M54 250 A196 196 0 0 1 446 250"/>
+    <path id="bot" d="M50 250 A200 200 0 0 0 450 250"/>
+    <path id="rib" d="M136 390 Q256 408 376 390"/>
+  </defs>
+
+  <!-- patch body + embroidered border -->
+  <circle cx="250" cy="250" r="244" fill="#0b1a33"/>
+  <circle cx="250" cy="250" r="238" fill="#0d1117" stroke="#1f6feb" stroke-width="10"/>
+  <circle cx="250" cy="250" r="229" fill="none" stroke="#9ecbff" stroke-width="2" stroke-dasharray="6 5" opacity="0.8"/>
+  <circle cx="250" cy="250" r="176" fill="none" stroke="#1f6feb" stroke-width="6"/>
+
+  <!-- ring text -->
+  <text transform="rotate(3 250 250)" font-family="Inter, Arial Black, Arial, sans-serif" font-size="22" font-weight="900" letter-spacing="2.5" fill="#e6edf3"><textPath href="#top" startOffset="50%" text-anchor="middle">SPACE WEATHER IMPACT MODELING</textPath></text>
+  <text font-family="Inter, Arial Black, Arial, sans-serif" font-size="19" font-weight="800" letter-spacing="3" fill="#9ecbff"><textPath href="#bot" startOffset="50%" text-anchor="middle" dominant-baseline="hanging">JUST KEEP SWIMMING</textPath></text>
+  <g fill="#ffd166">
+    <path d="M41 250 l5 -11 l5 11 l-5 11 z"/><path d="M449 250 l5 -11 l5 11 l-5 11 z"/>
+  </g>
+
+  <!-- inner scene -->
+  <g clip-path="url(#inner)">
+    <circle cx="250" cy="250" r="172" fill="url(#space)"/>
+    <g fill="#fff"><circle cx="140" cy="120" r="1.8"/><circle cx="200" cy="96" r="1.2"/><circle cx="300" cy="110" r="1.5"/><circle cx="115" cy="210" r="1.3"/><circle cx="390" cy="230" r="1.6"/><circle cx="160" cy="300" r="1.1"/><circle cx="375" cy="300" r="1.3"/></g>
+    <circle cx="352" cy="148" r="58" fill="url(#sun)"/>
+    <circle cx="352" cy="148" r="17" fill="#ffd166"/>
+    <path d="M300 168 q12 4 22 0 M296 186 q14 6 28 0" stroke="#ffb347" stroke-width="3" fill="none" stroke-linecap="round" opacity="0.7"/>
+    <circle cx="250" cy="292" r="92" fill="url(#earth)"/>
+    <path d="M196 248 q24 -16 46 -4 q10 20 -8 34 q-22 6 -32 -8 z M262 312 q28 -6 38 12 q-4 26 -30 24 q-14 -14 -8 -36 z M200 330 q12 -6 20 4 q-2 12 -14 10 z" fill="#2ea043" opacity="0.6"/>
+    <path d="M178 232 Q250 196 322 232" stroke="#3fb950" stroke-width="6" fill="none" opacity="0.75" stroke-linecap="round"/>
+    <path d="M186 220 Q250 186 314 220" stroke="#a371f7" stroke-width="4" fill="none" opacity="0.6" stroke-linecap="round"/>
+    <ellipse cx="250" cy="292" rx="160" ry="50" transform="rotate(-20 250 292)" stroke="#9ecbff" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" fill="none"/>
+    <g transform="translate(108 150) rotate(-24) scale(0.9)">
+      <path d="M10 60 C40 30 100 20 150 35 C165 38 178 45 190 52 L198 57 C186 59 176 59 166 58 C150 63 120 70 90 70 C70 70 50 66 36 64 L14 82 L20 62 L4 48 Z" fill="url(#dol)"/>
+      <path d="M98 27 C104 12 114 6 124 4 C118 14 118 24 126 32 Z" fill="url(#dol)"/>
+      <path d="M118 66 C114 78 104 86 96 89 C100 79 103 73 107 68 Z" fill="#9ecbff"/>
+      <circle cx="168" cy="47" r="3.2" fill="#0d1117"/>
+    </g>
+  </g>
+
+  <!-- ribbon banner with name -->
+  <path d="M124 368 L92 372 L106 389 L94 408 L130 403 Z" fill="#14398a"/>
+  <path d="M376 368 L408 372 L394 389 L406 408 L370 403 Z" fill="#14398a"/>
+  <path d="M120 350 Q250 370 380 350 L380 398 Q250 418 120 398 Z" fill="url(#ribbon)" stroke="#9ecbff" stroke-width="2.5"/>
+  <text font-family="Inter, Arial Black, Arial, sans-serif" font-size="40" font-weight="900" letter-spacing="12" fill="#ffffff"><textPath href="#rib" startOffset="50%" text-anchor="middle">SWIM</textPath></text>
+</svg>
