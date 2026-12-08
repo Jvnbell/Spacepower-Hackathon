@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import * as Cesium from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 import { twoline2satrec, propagate, gstime, eciToGeodetic, type SatRec } from 'satellite.js'
-import { sevColor, type AssetState, type CatalogAsset, type DeploymentAsset } from '../api'
+import { LEVELS, sevColor, type AssetState, type CatalogAsset, type DeploymentAsset } from '../api'
+import { hideTip, showTip } from '../tooltip'
 
 type Props = {
   catalog: CatalogAsset[]
@@ -35,6 +36,7 @@ export default function Globe({ catalog, states, deployment, selected, onSelect 
   const el = useRef<HTMLDivElement>(null)
   const viewer = useRef<Cesium.Viewer | null>(null)
   const onSelectRef = useRef(onSelect)
+  const tipsRef = useRef(new Map<string, string>())
   useEffect(() => { onSelectRef.current = onSelect }, [onSelect])
 
   useEffect(() => {
@@ -55,14 +57,24 @@ export default function Globe({ catalog, states, deployment, selected, onSelect 
       const id = picked?.id?.id as string | undefined
       onSelectRef.current(id?.startsWith('sat-') ? Number(id.slice(4)) : null)
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
+    v.screenSpaceEventHandler.setInputAction((e: { endPosition: Cesium.Cartesian2 }) => {
+      const id = v.scene.pick(e.endPosition)?.id?.id as string | undefined
+      const tip = id ? tipsRef.current.get(id) : undefined
+      v.canvas.style.cursor = tip ? 'pointer' : ''
+      if (!tip) return hideTip()
+      const r = v.canvas.getBoundingClientRect()
+      showTip(tip, r.left + e.endPosition.x, r.top + e.endPosition.y)
+    }, Cesium.ScreenSpaceEventType.MOUSE_MOVE)
+    v.canvas.addEventListener('mouseleave', hideTip)
     viewer.current = v
-    return () => { v.destroy(); viewer.current = null }
+    return () => { hideTip(); v.destroy(); viewer.current = null }
   }, [])
 
   useEffect(() => {
     const v = viewer.current
     if (!v) return
     v.entities.removeAll()
+    tipsRef.current.clear()
     const sev = new Map(states.map((s) => [s.norad_id, s.severity]))
     const now = new Date()
     for (const a of catalog) {
@@ -78,6 +90,7 @@ export default function Globe({ catalog, states, deployment, selected, onSelect 
         const p = toCartesian(rec, new Date(now.getTime() + (k / 90) * periodMin * 60000))
         if (p) path.push(p)
       }
+      tipsRef.current.set(`sat-${a.norad_id}`, `${a.name} (NORAD ${a.norad_id})\nSpace weather risk: ${LEVELS[s]}\nClick to select; the line is its next orbit.`)
       v.entities.add({
         id: `sat-${a.norad_id}`,
         position: pos,
@@ -94,6 +107,7 @@ export default function Globe({ catalog, states, deployment, selected, onSelect 
       const s = sev.get(deployment.norad_id) ?? 0
       const color = Cesium.Color.fromCssColorString(sevColor(s))
       const pts = ring(deployment.alt_km, deployment.inc_deg)
+      tipsRef.current.set(`sat-${deployment.norad_id}`, `${deployment.name}: deployment orbit ${deployment.alt_km} km, ${deployment.inc_deg}°\nDrag risk now: ${LEVELS[s]}\nIllustrative ring at the reported altitude and inclination.`)
       v.entities.add({
         id: `sat-${deployment.norad_id}`,
         position: pts[10],

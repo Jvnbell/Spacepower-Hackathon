@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { callColor, fmtTime, sevColor, type Hazard, type LaunchBriefData, type LaunchPhase } from '../api'
+import { callTip } from '../tips'
 
-const Call = ({ c, big }: { c: LaunchBriefData['call']; big?: boolean }) => (
-  <span className={`badge${big ? ' call-big' : ''}`} style={{ background: callColor(c), color: c ? undefined : '#8b949e' }}>{c ?? 'NOT ASSESSED'}</span>
+const Call = ({ c, big, tip }: { c: LaunchBriefData['call']; big?: boolean; tip?: string }) => (
+  <span data-tip={tip ?? callTip(c)} className={`badge${big ? ' call-big' : ''}`} style={{ background: callColor(c), color: c ? undefined : '#8b949e' }}>{c ?? 'NOT ASSESSED'}</span>
 )
 
 const span = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${+h.toFixed(1)} h`)
@@ -10,7 +11,7 @@ const span = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${+h.toFixed
 function HazardRow({ h }: { h: Hazard }) {
   return (
     <tr>
-      <td><Call c={h.call} /></td>
+      <td><Call c={h.call} tip={`${h.name}: ${h.level}\n${callTip(h.call)}`} /></td>
       <td><b>{h.name}</b><div className="muted small">{h.detail}</div>{h.severity != null && h.severity >= 2 && <div className="small">→ {h.action}</div>}</td>
     </tr>
   )
@@ -18,7 +19,7 @@ function HazardRow({ h }: { h: Hazard }) {
 
 function Phase({ p, open, onClick }: { p: LaunchPhase; open: boolean; onClick: () => void }) {
   return (
-    <div className={`phase${open ? ' open' : ''}`} onClick={onClick} style={{ borderTopColor: p.severity == null ? '#30363d' : sevColor(p.severity) }}>
+    <div className={`phase${open ? ' open' : ''}`} onClick={onClick} data-tip={`${p.name}: ${fmtTime(p.start)} → ${fmtTime(p.end)}\nWorst hazard: ${p.driver ?? 'none'}\nAction: ${p.action}\nClick for this phase's hazards.`} style={{ borderTopColor: p.severity == null ? '#30363d' : sevColor(p.severity) }}>
       <div className="phase-name">{p.name}</div>
       <div className="muted small">T+{span(p.t_plus_h[0])} → T+{span(p.t_plus_h[1])}</div>
       <Call c={p.call} />
@@ -34,10 +35,10 @@ export default function LaunchBrief({ b }: { b: LaunchBriefData }) {
     <div className="panel launch-brief">
       <h3>Launch Go/No-Go · space weather</h3>
       <div className="brief-head">
-        <Call c={b.call} big />
+        <Call c={b.call} big tip={`Overall launch call: the worst of all criteria and phases.\n${callTip(b.call)}`} />
         <div className="checkpoints">
           {b.checkpoints.map((c) => (
-            <div key={c.label} className="checkpoint" title={c.basis}>
+            <div key={c.label} className="checkpoint" data-tip={`${c.label} decision point (${c.status}).\nBasis: ${c.basis}${c.driver ? `\nDriver: ${c.driver}` : ''}`}>
               <div className="label">{c.label} · {c.status}</div>
               <Call c={c.call} />
               <div className="muted small">{fmtTime(c.time)}</div>

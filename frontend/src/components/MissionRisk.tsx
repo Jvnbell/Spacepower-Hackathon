@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import MissionGlobe from './MissionGlobe'
 import { fmtTime, type MissionBoardData, type MissionRisk as M, type RiskPart } from '../api'
+import { levelTip } from '../tips'
 
 export const RISK_COLORS: Record<string, string> = { NONE: '#2ea043', LOW: '#d4c62b', MEDIUM: '#f0883e', HIGH: '#f85149', 'NOT ASSESSED': '#6e7681' }
 const ORDER = ['HIGH', 'MEDIUM', 'LOW', 'NOT ASSESSED', 'NONE']
 
 function Badge({ label, big }: { label: string; big?: boolean }) {
-  return <span className={`risk-badge${big ? ' big' : ''}`} style={{ background: RISK_COLORS[label] }}>{label === 'NONE' ? 'NONE / NEGLIGIBLE' : label}</span>
+  return <span data-tip={levelTip(label)} className={`risk-badge${big ? ' big' : ''}`} style={{ background: RISK_COLORS[label] }}>{label === 'NONE' ? 'NONE / NEGLIGIBLE' : label}</span>
 }
 
 function Part({ title, p }: { title: string; p: RiskPart }) {
   return (
     <div className="risk-part">
-      <div className="risk-part-head"><b>{title}</b><Badge label={p.label} /></div>
+      <div className="risk-part-head"><b data-tip={title.startsWith('Other') ? 'Object COLA: close approaches with other catalogued satellites and debris (CelesTrak SOCRATES or SGP4 screening). Magenta on the globe.' : 'Space weather: drag, radiation, charging, comms and GNSS effects from NOAA observations and forecasts. Blue on the globe.'}>{title}</b><Badge label={p.label} /></div>
       <p>{p.summary}</p>
     </div>
   )
@@ -33,12 +34,12 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
     <div className="risk-view">
       <aside className="risk-list">
         <div className="modes">
-          <button className={kind === 'satellite' ? 'active' : ''} onClick={() => setKind('satellite')}>Satellites on orbit</button>
-          <button className={kind === 'launch' ? 'active' : ''} onClick={() => setKind('launch')}>Upcoming launches</button>
+          <button className={kind === 'satellite' ? 'active' : ''} onClick={() => setKind('satellite')} data-tip="19 tracked public satellites (ISS, GPS, GOES, WGS and more)">Satellites on orbit</button>
+          <button className={kind === 'launch' ? 'active' : ''} onClick={() => setKind('launch')} data-tip="Upcoming launches from Launch Library 2">Upcoming launches</button>
         </div>
         <div className="risk-rows">
           {list.map((x) => (
-            <button key={x.id} className={`risk-row${x.id === sel ? ' active' : ''}`} onClick={() => setSel(x.id)}>
+            <button key={x.id} className={`risk-row${x.id === sel ? ' active' : ''}`} onClick={() => setSel(x.id)} data-tip={`${x.name}\n${x.why}`}>
               <Badge label={x.label} />
               <span><b>{x.name}</b><small>{x.kind === 'launch' && x.net ? fmtTime(x.net) : x.subtitle}</small></span>
             </button>
@@ -52,7 +53,7 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
             <h2>{m.name}</h2>
             <div className="muted">{m.subtitle}</div>
             <div className="risk-headline">
-              <div className="risk-level"><small>Combined risk</small><Badge label={m.label} big /></div>
+              <div className="risk-level" data-tip="Combined risk is the higher of the object COLA and space weather checks."><small>Combined risk</small><Badge label={m.label} big /></div>
               <div className="risk-text">
                 <p><b>Other objects:</b> {m.objects.summary}</p>
                 <p><b>Space weather:</b> {m.weather.summary}</p>
@@ -66,8 +67,8 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
             <Part title="Space weather" p={m.weather} />
           </div>
           <div className="risk-toggles">
-            <button className="risk-toggle" onClick={() => setDetails(!details)}>{details ? 'Hide details' : 'Details: data, method and limits'}</button>
-            <button className="risk-toggle" onClick={() => setGlobe(!globe)}>{globe ? 'Hide globe' : 'Show globe'}</button>
+            <button className="risk-toggle" onClick={() => setDetails(!details)} data-tip="Methods, data sources, every close approach and the rating thresholds">{details ? 'Hide details' : 'Details: data, method and limits'}</button>
+            <button className="risk-toggle" onClick={() => setGlobe(!globe)} data-tip="3D view: object COLAs in magenta, space weather in blue">{globe ? 'Hide globe' : 'Show globe'}</button>
           </div>
           {globe && <MissionGlobe m={m} />}
           {details && (

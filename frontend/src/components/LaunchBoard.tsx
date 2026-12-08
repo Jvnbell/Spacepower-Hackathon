@@ -1,20 +1,21 @@
 import { callColor, fmtTime, sevColor, type GoCall, type LaunchRow, type RecentGroup } from '../api'
+import { callTip, levelTip } from '../tips'
 
 export const STARLINK_ID = 'replay:starlink-2022'
 
 const chip = (sev: number | null, level: string) => (
-  <span className="badge" style={{ background: sev == null ? '#30363d' : sevColor(sev), color: sev == null ? '#8b949e' : undefined }}>{level}</span>
+  <span className="badge" data-tip={levelTip(level)} style={{ background: sev == null ? '#30363d' : sevColor(sev), color: sev == null ? '#8b949e' : undefined }}>{level}</span>
 )
 
 const callChip = (c: GoCall | undefined, why?: string | null) => (
-  <span className="badge" title={why ?? undefined} style={{ background: callColor(c ?? null), color: c ? undefined : '#8b949e' }}>{c ?? 'N/A'}</span>
+  <span className="badge" data-tip={callTip(c, why)} style={{ background: callColor(c ?? null), color: c ? undefined : '#8b949e' }}>{c ?? 'N/A'}</span>
 )
 
 export function LaunchBoard({ rows, selected, onSelect }: { rows: LaunchRow[]; selected: string; onSelect: (id: string) => void }) {
   return (
     <div className="launch-list">
       <table>
-        <thead><tr><th>Go/No-Go</th><th>Drag risk</th><th>NET (UTC)</th><th>Launch</th><th>Orbit</th><th>Kp max</th></tr></thead>
+        <thead><tr><th data-tip="Space weather launch call across GNSS, comms, avionics upsets, drag and charging">Go/No-Go</th><th data-tip="Drag risk for the first 72 h at the assumed insertion altitude">Drag risk</th><th data-tip="No earlier than: the published launch time in UTC. TBD means the date is a placeholder.">NET (UTC)</th><th>Launch</th><th data-tip="Target orbit and assumed insertion altitude">Orbit</th><th data-tip="Highest forecast Kp during the exposure window">Kp max</th></tr></thead>
         <tbody>
           <tr className={selected === STARLINK_ID ? 'sel' : ''} onClick={() => onSelect(STARLINK_ID)}>
             <td>{callChip('NO-GO', 'Insertion-orbit drag')}</td><td>{chip(3, 'REPLAY')}</td><td>2022-02-03 18:13Z</td><td><b>Starlink Group 4-7</b> <span className="muted">(historical, ~210 km)</span></td><td>LEO</td><td>5.3</td>
@@ -41,7 +42,7 @@ export function RecentObjects({ groups }: { groups: RecentGroup[] }) {
       <h3>Recently launched objects × 72 h forecast <span className="muted small">CelesTrak TLE + Launch Library 2</span></h3>
       <div className="recent">
         <table>
-          <thead><tr><th>Risk</th><th>Launch</th><th>Objects</th><th>Lowest perigee</th><th>Decay now → forecast</th><th>Action</th></tr></thead>
+          <thead><tr><th data-tip="Drag risk to objects from recent launches over the next 72 h">Risk</th><th>Launch</th><th data-tip="Catalogued objects from this launch">Objects</th><th data-tip="Lowest perigee among them: most exposed to drag">Lowest perigee</th><th data-tip="Observed decay from element sets vs decay predicted under the forecast">Decay now → forecast</th><th>Action</th></tr></thead>
           <tbody>
             {groups.map((g) => (
               <tr key={g.launch_designator}>

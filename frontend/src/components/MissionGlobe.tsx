@@ -4,9 +4,14 @@ import 'cesium/Build/Cesium/Widgets/widgets.css'
 import { twoline2satrec, propagate, gstime, eciToGeodetic } from 'satellite.js'
 import { fmtTime, type MissionRisk } from '../api'
 import { RISK_COLORS } from './MissionRisk'
+import { hideTip, showTip } from '../tooltip'
 
-const AURORA = '#bc8cff'
-const SAA = '#39c5cf'
+export const OBJECT_COLOR = '#ff3fb4'
+export const WEATHER_COLOR = '#38bdf8'
+const AURORA = '#4ade80'
+const SAA = '#a78bfa'
+const WEATHER_WIDTH: Record<string, number> = { NONE: 8, LOW: 12, MEDIUM: 18, HIGH: 26 }
+const OBJECT_SIZE: Record<string, number> = { NONE: 16, LOW: 18, MEDIUM: 24, HIGH: 30 }
 const css = (c: string) => Cesium.Color.fromCssColorString(c)
 const label = (text: string, big = false, fill = Cesium.Color.WHITE) => ({
   text, font: `${big ? 13 : 12}px sans-serif`, fillColor: fill, showBackground: true,
@@ -15,16 +20,17 @@ const label = (text: string, big = false, fill = Cesium.Color.WHITE) => ({
 })
 
 const diamonds = new Map<string, HTMLCanvasElement>()
-function diamond(color: string): HTMLCanvasElement {
-  let c = diamonds.get(color)
+function diamond(ring: string): HTMLCanvasElement {
+  const color = OBJECT_COLOR
+  let c = diamonds.get(ring)
   if (c) return c
   c = document.createElement('canvas')
   c.width = c.height = 32
   const g = c.getContext('2d')!
   g.beginPath(); g.moveTo(16, 2); g.lineTo(30, 16); g.lineTo(16, 30); g.lineTo(2, 16); g.closePath()
-  g.fillStyle = color; g.fill(); g.lineWidth = 3; g.strokeStyle = '#ffffff'; g.stroke()
+  g.fillStyle = color; g.fill(); g.lineWidth = 4; g.strokeStyle = ring; g.stroke()
   g.beginPath(); g.moveTo(11, 11); g.lineTo(21, 21); g.moveTo(21, 11); g.lineTo(11, 21); g.lineWidth = 2.5; g.strokeStyle = '#0d1117'; g.stroke()
-  diamonds.set(color, c)
+  diamonds.set(ring, c)
   return c
 }
 
@@ -79,14 +85,19 @@ function ringThroughPad(altKm: number, incDeg: number, padLat: number, padLon: n
   return pts
 }
 
-function weatherLayer(v: Cesium.Viewer, path: Geo[], m: MissionRisk): { aurora: boolean; saa: boolean } {
+type Tips = WeakMap<Cesium.Entity, string>
+
+function weatherLayer(v: Cesium.Viewer, path: Geo[], m: MissionRisk, tips: Tips): { aurora: boolean; saa: boolean } {
   const w = m.weather
-  const wColor = css(RISK_COLORS[w.label] ?? '#6e7681')
-  v.entities.add({ polyline: { positions: toCart(path), width: 14, material: new Cesium.PolylineGlowMaterialProperty({ color: wColor.withAlpha(0.55), glowPower: 0.25 }) } })
+  const glow = v.entities.add({ polyline: { positions: toCart(path), width: WEATHER_WIDTH[w.label] ?? 8, material: new Cesium.PolylineGlowMaterialProperty({ color: css(WEATHER_COLOR).withAlpha(w.level == null ? 0.25 : 0.6), glowPower: 0.25 }) } })
+  tips.set(glow, `Space weather along the orbit: ${w.label}\n${w.summary}\nBand width grows with the weather level.`)
   const zones: [string, string, Geo[][]][] = [['aurora', AURORA, w.kp != null ? runs(path, inAurora(w.kp)) : []], ['saa', SAA, runs(path, inSaa)]]
   for (const [id, color, rs] of zones) {
     rs.forEach((r, i) => {
-      v.entities.add({ polyline: { positions: toCart(r), width: 9, material: new Cesium.PolylineGlowMaterialProperty({ color: css(color).withAlpha(0.95), glowPower: 0.35 }) } })
+      const seg = v.entities.add({ polyline: { positions: toCart(r), width: 12, material: new Cesium.PolylineGlowMaterialProperty({ color: css(color).withAlpha(0.95), glowPower: 0.35 }) } })
+      tips.set(seg, id === 'aurora'
+        ? `Space weather: auroral zone\nOrbit crosses above ${auroralEdge(w.kp!).toFixed(0)}° magnetic latitude (edge set by Kp ${w.kp!.toFixed(1)}; moves equatorward as Kp rises).\nEffects: GNSS scintillation, surface charging, particle precipitation and extra drag heating.`
+        : 'Space weather: South Atlantic Anomaly\nThe inner radiation belt dips lowest here. Most LEO single-event upsets, star-tracker hits and detector noise happen on these passes.\nAction: avoid critical commanding or sensitive collection here during proton events.')
       if (i === 0) {
         const mid = r[Math.floor(r.length / 2)]
         v.entities.add({
@@ -102,6 +113,7 @@ function weatherLayer(v: Cesium.Viewer, path: Geo[], m: MissionRisk): { aurora: 
 export default function MissionGlobe({ m }: { m: MissionRisk }) {
   const el = useRef<HTMLDivElement>(null)
   const viewer = useRef<Cesium.Viewer | null>(null)
+  const tipsRef = useRef<Tips>(new WeakMap())
 
   useEffect(() => {
     if (!el.current) return
@@ -115,50 +127,74 @@ export default function MissionGlobe({ m }: { m: MissionRisk }) {
     })
     ;(v.cesiumWidget.creditContainer as HTMLElement).style.display = 'none'
     v.scene.globe.enableLighting = false
+    v.screenSpaceEventHandler.setInputAction((e: { endPosition: Cesium.Cartesian2 }) => {
+      const ents = v.scene.drillPick(e.endPosition, 6).map((x) => x.id).filter((x): x is Cesium.Entity => x instanceof Cesium.Entity)
+      const ent = ents.find((x) => x.billboard || x.point) ?? ents[0]
+      const tip = ent ? tipsRef.current.get(ent) : undefined
+      v.canvas.style.cursor = tip ? 'help' : ''
+      if (!tip) return hideTip()
+      const r = v.canvas.getBoundingClientRect()
+      showTip(tip, r.left + e.endPosition.x, r.top + e.endPosition.y)
+    }, Cesium.ScreenSpaceEventType.MOUSE_MOVE)
+    v.canvas.addEventListener('mouseleave', hideTip)
     viewer.current = v
-    return () => { v.destroy(); viewer.current = null }
+    return () => { hideTip(); v.destroy(); viewer.current = null }
   }, [])
 
   useEffect(() => {
     const v = viewer.current
     if (!v) return
     v.entities.removeAll()
+    const tips: Tips = new WeakMap()
+    tipsRef.current = tips
+    const add = (o: Cesium.Entity.ConstructorOptions, tip: string) => { const e = v.entities.add(o); tips.set(e, tip); return e }
     const t = m.track
     let focus: { lon: number; lat: number; alt: number } | null = null
     if (t && 'line1' in t) {
       const path = orbitNow(t.line1, t.line2)
-      weatherLayer(v, path, m)
-      v.entities.add({ polyline: { positions: toCart(path), width: 2, material: css('#ffffff').withAlpha(0.85) } })
+      weatherLayer(v, path, m, tips)
+      add({ polyline: { positions: toCart(path), width: 2, material: css('#ffffff').withAlpha(0.85) } }, `${m.name}: next orbit\nPropagated with SGP4 from the latest public TLE.`)
       if (path.length) {
         const p = path[0]
-        v.entities.add({ position: Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.altKm * 1000), point: { pixelSize: 12, color: css('#58a6ff'), outlineColor: Cesium.Color.WHITE, outlineWidth: 2 }, label: label(`${m.name} (now)`, true) })
+        add({ position: Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.altKm * 1000), point: { pixelSize: 12, color: Cesium.Color.WHITE, outlineColor: css('#0d1117'), outlineWidth: 2 }, label: label(`${m.name} (now)`, true) },
+          `${m.name}\n${m.subtitle}\nPosition now: ${p.lat.toFixed(1)}°, ${p.lon.toFixed(1)}°, ${p.altKm.toFixed(0)} km`)
         focus = { lon: p.lon, lat: p.lat, alt: p.altKm * 1000 }
       }
       const spots = (m.objects.approaches ?? []).filter((a) => a.lat != null)
       spots.forEach((a, i) => {
-        const color = RISK_COLORS[a.level ?? 'LOW']
-        v.entities.add({
+        const lvl = a.level ?? 'LOW'
+        const size = (OBJECT_SIZE[lvl] ?? 18) + (i === 0 ? 4 : 0)
+        add({
           position: Cesium.Cartesian3.fromDegrees(a.lon!, a.lat!, a.alt_km! * 1000),
-          billboard: { image: diamond(color), width: i === 0 ? 30 : 20, height: i === 0 ? 30 : 20, disableDepthTestDistance: 0 },
-          label: i < 3 ? label(`Object COLA: ${a.other} · ${a.range_km.toFixed(1)} km · ${fmtTime(a.tca)}`) : undefined,
-        })
+          billboard: { image: diamond(RISK_COLORS[lvl]), width: size, height: size, disableDepthTestDistance: 0, eyeOffset: new Cesium.Cartesian3(0, 0, -50000) },
+          label: i < 3 ? label(`Object COLA: ${a.other} · ${a.range_km.toFixed(1)} km · ${fmtTime(a.tca)}`, false, css('#ffb3e0')) : undefined,
+        }, [
+          `Object COLA (another object, not weather): ${lvl}`,
+          `${a.other} (NORAD ${a.other_id})`,
+          `Closest approach: ${fmtTime(a.tca)}`,
+          `Miss distance: ${a.range_km.toFixed(2)} km at ${a.speed_km_s.toFixed(1)} km/s`,
+          `Worst-case collision chance: ${a.max_prob == null ? 'not computed' : a.max_prob > 0 ? `1 in ${Math.round(1 / a.max_prob).toLocaleString()}` : '0'}`,
+          `Where: ${a.lat!.toFixed(1)}°, ${a.lon!.toFixed(1)}°, ${a.alt_km!.toFixed(0)} km`,
+          m.objects.method ?? '',
+        ].filter(Boolean).join('\n'))
       })
       if (spots.length) focus = { lon: spots[0].lon!, lat: spots[0].lat!, alt: spots[0].alt_km! * 1000 }
     } else if (t) {
       const pts = ringThroughPad(t.alt_km, t.inc_deg, t.pad_lat, t.pad_lon)
-      weatherLayer(v, pts, m)
-      v.entities.add({ polyline: { positions: toCart(pts), width: 2, material: new Cesium.PolylineDashMaterialProperty({ color: Cesium.Color.WHITE }) } })
+      weatherLayer(v, pts, m, tips)
+      add({ polyline: { positions: toCart(pts), width: 2, material: new Cesium.PolylineDashMaterialProperty({ color: Cesium.Color.WHITE }) } },
+        `Illustrative first orbit: ${t.alt_km.toFixed(0)} km, ${t.inc_deg.toFixed(0)}° inclination (assumed; the real trajectory is not published).`)
       const c = pts[45]
-      v.entities.add({
+      add({
         position: Cesium.Cartesian3.fromDegrees(c.lon, c.lat, c.altKm * 1000),
-        billboard: { image: diamond(RISK_COLORS[m.objects.label] ?? '#6e7681'), width: 24, height: 24, disableDepthTestDistance: 0 },
-        label: label(`Object crowding at ${t.alt_km.toFixed(0)} ± ${t.band_km.toFixed(0)} km${m.objects.count != null ? `: ${m.objects.count.toLocaleString()} satellites` : ''}`),
-      })
-      v.entities.add({
+        billboard: { image: diamond(RISK_COLORS[m.objects.label] ?? '#6e7681'), width: OBJECT_SIZE[m.objects.label] ?? 20, height: OBJECT_SIZE[m.objects.label] ?? 20, disableDepthTestDistance: 0, eyeOffset: new Cesium.Cartesian3(0, 0, -50000) },
+        label: label(`Object crowding at ${t.alt_km.toFixed(0)} ± ${t.band_km.toFixed(0)} km${m.objects.count != null ? `: ${m.objects.count.toLocaleString()} satellites` : ''}`, false, css('#ffb3e0')),
+      }, `Object crowding (other satellites, not weather): ${m.objects.label}\n${m.objects.summary}`)
+      add({
         position: Cesium.Cartesian3.fromDegrees(t.pad_lon, t.pad_lat, 0),
-        point: { pixelSize: 11, color: Cesium.Color.WHITE, outlineColor: css('#1f6feb'), outlineWidth: 3 },
+        point: { pixelSize: 11, color: Cesium.Color.WHITE, outlineColor: css('#0d1117'), outlineWidth: 3 },
         label: label(`Launch site: ${t.pad ?? 'pad'}`, true),
-      })
+      }, `Launch site: ${t.pad ?? 'pad'}\n${m.subtitle}`)
       focus = { lon: t.pad_lon, lat: t.pad_lat, alt: t.alt_km * 1000 }
     }
     if (focus) v.camera.setView({ destination: Cesium.Cartesian3.fromDegrees(focus.lon, Math.max(-60, Math.min(60, focus.lat)), Math.max(2.2e7, focus.alt * 3.2)) })
@@ -171,16 +207,17 @@ export default function MissionGlobe({ m }: { m: MissionRisk }) {
       <div className="globe" ref={el}>
         {t && (
           <div className="globe-key">
-            <div className="key-col">
-              <div className="key-head">Object COLA <span className="risk-badge" style={{ background: RISK_COLORS[m.objects.label] }}>{m.objects.label}</span></div>
-              <div><img src={diamond(RISK_COLORS[m.objects.level == null ? 'NOT ASSESSED' : m.objects.label] ?? '#6e7681').toDataURL()} alt="" />
-                {'line1' in t ? `Close approach point (${nApp}), colored by level` : 'Crowding at target altitude'}</div>
+            <div className="key-col" data-tip={`Object COLA: other satellites and debris. Always magenta diamonds; the ring color and size show the level.\n${m.objects.summary}`}>
+              <div className="key-head" style={{ color: OBJECT_COLOR }}>Object COLA <span className="risk-badge" style={{ background: RISK_COLORS[m.objects.label] }}>{m.objects.label}</span></div>
+              <div><img src={diamond(RISK_COLORS[m.objects.label] ?? '#6e7681').toDataURL()} alt="" />
+                {'line1' in t ? `Close approach point (${nApp})` : 'Crowding at target altitude'}</div>
+              <div className="muted">Ring color = level</div>
             </div>
-            <div className="key-col">
-              <div className="key-head">Space weather <span className="risk-badge" style={{ background: RISK_COLORS[m.weather.label] }}>{m.weather.label}</span></div>
-              <div><i className="glow" style={{ background: RISK_COLORS[m.weather.label] }} />Whole orbit, colored by weather level</div>
-              <div><i className="glow" style={{ background: AURORA }} />Auroral zone at {m.weather.kp != null ? `Kp ${m.weather.kp.toFixed(1)}` : 'current Kp'}: GNSS scintillation, charging</div>
-              <div><i className="glow" style={{ background: SAA }} />South Atlantic Anomaly: proton upsets (below 2,000 km)</div>
+            <div className="key-col" data-tip={`Space weather: always blue, green or violet glow along the orbit, never diamonds.\n${m.weather.summary}`}>
+              <div className="key-head" style={{ color: WEATHER_COLOR }}>Space weather <span className="risk-badge" style={{ background: RISK_COLORS[m.weather.label] }}>{m.weather.label}</span></div>
+              <div><i className="glow" style={{ background: WEATHER_COLOR }} />Whole orbit (wider = worse)</div>
+              <div><i className="glow" style={{ background: AURORA }} />Auroral zone{m.weather.kp != null ? ` at Kp ${m.weather.kp.toFixed(1)}` : ''}</div>
+              <div><i className="glow" style={{ background: SAA }} />South Atlantic Anomaly</div>
             </div>
           </div>
         )}
@@ -188,8 +225,8 @@ export default function MissionGlobe({ m }: { m: MissionRisk }) {
       <div className="risk-globe-note">
         {!t ? 'No trajectory to show: the target orbit for this mission is not known.'
           : 'line1' in t
-            ? <>White line: next orbit from the public TLE. Diamonds are object COLAs: where another catalogued object passes close{nApp === 0 ? ' (none found)' : ''}. The glow is space weather: it affects the whole orbit, so it is shown as a band, with the auroral zone and South Atlantic Anomaly picked out where the orbit crosses them.</>
-            : <>Dashed line: an illustrative first orbit at the assumed altitude and inclination ({t.inc_deg.toFixed(0)}°); the real trajectory is not published. The diamond is the object crowding check at that altitude; no specific close approach can be predicted before launch. The glow is the space weather rating for the first days on orbit.</>}
+            ? <>White line: next orbit from the public TLE. Magenta diamonds are object COLAs: where another catalogued object passes close{nApp === 0 ? ' (none found)' : ''}. Blue glow is space weather, which affects the whole orbit; green and violet mark where the orbit crosses the auroral zone and the South Atlantic Anomaly. Hover anything for details.</>
+            : <>Dashed line: an illustrative first orbit at the assumed altitude and inclination ({t.inc_deg.toFixed(0)}°); the real trajectory is not published. The magenta diamond is the object crowding check at that altitude; no specific close approach can be predicted before launch. The blue glow is the space weather rating for the first days on orbit. Hover anything for details.</>}
       </div>
     </div>
   )

@@ -158,3 +158,6 @@ main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(380px, 1fr
 .globe-key img { width: 12px; height: 12px; vertical-align: -2px; margin-right: 6px; }
 .globe-key i.glow { display: inline-block; width: 16px; height: 5px; border-radius: 3px; margin-right: 6px; vertical-align: 2px; box-shadow: 0 0 4px currentColor; }
 .globe-key .risk-badge { font-size: 10px; padding: 0 5px; }
+.tip { position: fixed; z-index: 9999; display: none; max-width: 340px; padding: 7px 10px; background: #1c2128; color: #e6edf3; border: 1px solid #444c56; border-radius: 6px; font-size: 12px; line-height: 1.45; white-space: pre-line; pointer-events: none; box-shadow: 0 6px 18px #0009; }
+[data-tip] { cursor: help; }
+button[data-tip], a[data-tip], tr[data-tip], .risk-row[data-tip], .phase[data-tip], .card-head[data-tip] { cursor: pointer; }
