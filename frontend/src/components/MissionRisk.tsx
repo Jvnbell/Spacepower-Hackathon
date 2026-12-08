@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import MissionGlobe from './MissionGlobe'
 import ColaWindow from './ColaWindow'
+import ConstellationRisk from './ConstellationRisk'
 import { fmtTime, type Approach, type MissionBoardData, type MissionRisk as M, type RiskPart, type TleRefresh } from '../api'
 import { levelTip } from '../tips'
 
@@ -42,7 +43,7 @@ function windowed(m: M, a: number, b: number): M {
   return { ...m, objects, level: lvl, label, why, action }
 }
 
-function Badge({ label, big }: { label: string; big?: boolean }) {
+export function Badge({ label, big }: { label: string; big?: boolean }) {
   return <span data-tip={levelTip(label)} className={`risk-badge${big ? ' big' : ''}`} style={{ background: RISK_COLORS[label] }}>{label === 'NONE' ? 'NONE / NEGLIGIBLE' : label}</span>
 }
 
@@ -75,7 +76,7 @@ export default function MissionRisk({ data, error, onOpenLaunch, onRefreshTle }:
     setTleBusy(true)
     onRefreshTle().then((r) => setTleMsg(tleMessage(r))).catch((e) => setTleMsg(`Refresh failed: ${e}`)).finally(() => setTleBusy(false))
   }
-  const [kind, setKind] = useState<'satellite' | 'launch'>('satellite')
+  const [kind, setKind] = useState<'satellite' | 'launch' | 'constellation'>('satellite')
   const [sel, setSel] = useState<string | null>(null)
   const [details, setDetails] = useState(false)
   const [globe, setGlobe] = useState(true)
@@ -93,14 +94,19 @@ export default function MissionRisk({ data, error, onOpenLaunch, onRefreshTle }:
   useEffect(() => { if (list.length && !list.some((m) => m.id === sel)) setSel(list[0].id) }, [list, sel])
   const m: M | undefined = list.find((x) => x.id === sel)
 
+  const modes = (
+    <div className="modes">
+      <button className={kind === 'satellite' ? 'active' : ''} onClick={() => setKind('satellite')} data-tip="19 tracked public satellites (ISS, GPS, GOES, WGS and more)">Satellites on orbit</button>
+      <button className={kind === 'constellation' ? 'active' : ''} onClick={() => setKind('constellation')} data-tip="Whole constellations (Starlink, Amazon Leo, OneWeb and more): close approaches between operators">Constellations on orbit</button>
+      <button className={kind === 'launch' ? 'active' : ''} onClick={() => setKind('launch')} data-tip="Upcoming launches from Launch Library 2">Upcoming launches</button>
+    </div>
+  )
+  if (kind === 'constellation') return <ConstellationRisk modes={modes} />
   if (!data) return <div className="loading">{error ?? 'Checking missions against other objects and space weather…'}</div>
   return (
     <div className="risk-view">
       <aside className="risk-list">
-        <div className="modes">
-          <button className={kind === 'satellite' ? 'active' : ''} onClick={() => setKind('satellite')} data-tip="19 tracked public satellites (ISS, GPS, GOES, WGS and more)">Satellites on orbit</button>
-          <button className={kind === 'launch' ? 'active' : ''} onClick={() => setKind('launch')} data-tip="Upcoming launches from Launch Library 2">Upcoming launches</button>
-        </div>
+        {modes}
         {kind === 'satellite' && horizon > 0 && (
           <div className="cw-scope" data-tip="Collision ratings in this list use only the close approaches inside the COLA time window.">
             Collision ratings for <b>{fmtTime(new Date(t0 + range[0] * HOUR).toISOString())} → {fmtTime(new Date(t0 + range[1] * HOUR).toISOString())}</b>

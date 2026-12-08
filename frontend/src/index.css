@@ -194,3 +194,7 @@ button[data-tip], a[data-tip], tr[data-tip], .risk-row[data-tip], .phase[data-ti
 .globe-zoom { position: absolute; z-index: 3; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .globe-zoom button { width: 30px; height: 30px; padding: 0; font-size: 18px; line-height: 1; background: #0d1117e0; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; cursor: pointer; }
 .globe-zoom button:hover { background: #21262d; }
+
+.risk-list .modes { flex-wrap: wrap; }
+.const-intervene { display: inline-block; margin-top: 12px; padding: 4px 10px; border-radius: 5px; background: #f8514922; border: 1px solid #f85149; color: #ff7b72; font-weight: 600; font-size: 12.5px; }
+.const-table tr.muted td { color: #8b949e; }

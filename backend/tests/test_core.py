@@ -332,3 +332,36 @@ def test_best_tle_uses_the_assets_choice_not_an_older_catalog_copy(monkeypatch):
     monkeypatch.setattr(cola, "cached_catalog", lambda: {"ids": np.array([25544]), "lines": [("old1", "old2")]})
     assert cola.best_tle({"norad_id": 25544, "line1": "new1", "line2": "new2"}) == ("new1", "new2")
     assert cola.best_tle({"norad_id": 25544, "line1": None}) == ("old1", "old2")
+
+
+def test_constellation_grouping_and_pair_levels():
+    from app import constellations as c
+    assert c.REGISTRY[c.group_of("STARLINK-1234")][0] == "starlink"
+    assert c.REGISTRY[c.group_of("KUIPER-00012")][0] == "kuiper"
+    assert c.group_of("AMAZONAS 2") == c.OTHER
+    assert c.pair_level(0, 0, 1) == 0
+    assert c.pair_level(3, 0, 1) == 1
+    assert c.pair_level(60, 0, 1) == 2
+    assert c.pair_level(10, 5, 1) == 2
+    assert c.pair_level(40, 10, 0.5) == 3
+
+
+def test_constellation_summary_rates_cross_operator_pairs_only():
+    import numpy as np
+    from datetime import datetime, timezone
+    from app import constellations as c
+    names = ["STARLINK-1", "STARLINK-2", "KUIPER-1", "KUIPER-2", "SOMESAT"]
+    rows = [[0, 1, 100, 0.2, 10]] * 30                       # Starlink-Starlink: counted apart
+    rows += [[0, 2, 3600 * h, 0.5, 12] for h in range(20)]     # Starlink-Kuiper under 1 km, 20 in 24 h
+    rows += [[3, 4, 7200, 2.0, 9]]                              # Kuiper-other payload
+    rows = np.array(rows, float)
+    g = np.array([c.group_of(n) for n in names])
+    r = {"start": datetime(2026, 12, 8, tzinfo=timezone.utc), "hours": 24, "catalog_fetched_at": None,
+         "rows": rows, "ga": g[rows[:, 0].astype(int)], "gb": g[rows[:, 1].astype(int)], "names": names,
+         "ids": np.arange(5), "members": [2, 2] + [0] * (len(c.REGISTRY) - 2), "launched_this_year": [0] * len(c.REGISTRY)}
+    out = {x["id"]: x for x in c.summarize(r)}
+    assert out["starlink"]["label"] == "HIGH" and out["kuiper"]["label"] == "HIGH" and out["kuiper"]["intervention"]
+    assert out["starlink"]["intra"] == {"approaches": 30, "close": 30}
+    k = {p["id"]: p for p in out["kuiper"]["counterparts"]}
+    assert k["starlink"]["close"] == 20 and k["other"]["approaches"] == 1
+    assert c.summarize(r, 0, 6)[0]["counterparts"][0]["close"] == 6

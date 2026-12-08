@@ -153,3 +153,18 @@ export type MissionRisk = {
 }
 export type MissionBoardData = { generated_at: string; missions: MissionRisk[]; thresholds: string[] }
 export const missionApi = { board: () => req<MissionBoardData>('/api/missions') }
+
+export type Counterpart = { id: string; name: string; operator: string; approaches: number; close: number; close_per_day: number; members_affected: number; their_affected: number; closest_km: number; level: number; label: string }
+export type ConstellationApproach = { member: string; member_id: number; other: string; other_id: number; other_group: string; tca: string; range_km: number; speed_km_s: number }
+export type Constellation = {
+  id: string; name: string; operator: string; members: number; launched_this_year: number; level: number; label: string; intervention: boolean
+  summary: string; action: string; members_affected: number; intra: { approaches: number; close: number }
+  counterparts: Counterpart[]; hourly: [number, number][]; closest: ConstellationApproach[]
+}
+export type ConstellationBoard = {
+  status: 'ready' | 'computing' | 'error'; message?: string; error?: string | null; generated_at: string; horizon_h: number
+  catalog_fetched_at: string | null; seconds?: number; updating?: boolean; method: string
+  thresholds: { high_close_per_day: number; medium_close_per_day: number; medium_any_per_day: number; close_km: number; limit_km: number }
+  constellations: Constellation[]
+}
+export const constellationApi = { board: (s: number, e: number) => req<ConstellationBoard>(`/api/constellations?start_h=${s}&end_h=${e}`) }
