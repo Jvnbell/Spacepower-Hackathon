@@ -23,7 +23,7 @@ The same application code deploys two ways from this branch:
 | Docker Compose (laptop, local demo) | `docker-compose.yml`, `Dockerfile-local` | Public `node:26` build stage and `python:3.12-slim` runtime |
 | Kubernetes (Helm or Kustomize rendering the Helm chart) | `deploy/charts/swim`, `deploy/targets`, `Dockerfile` | Iron Bank nodejs26 build stage and Python v3.10.21 runtime |
 
-Both serve the UI and API from a single container on port 8000.
+Both build the frontend with `npm ci` using the root workspace lockfile, then copy `frontend/dist` into the runtime image. Both serve the UI and API from a single container on port 8000 and define an exec-form (JSON-array) Docker `HEALTHCHECK` against `http://localhost:8000/api/health`. Kubernetes uses the chart's separate startup, readiness, and liveness probes.
 
 ### Docker Compose
 
@@ -93,7 +93,7 @@ The rendered manifests use the placeholder image `app:0.1.0` and do not set a na
 #### Deployment verification and limitations
 
 - [QA at `53fa7d4`](https://github.com/Jvnbell/Spacepower-Hackathon/commit/53fa7d4cbc33dac363d588a0cc452932b33cd90c#commitcomment-214184511) verified Helm lint/template with defaults and Ollama, HPA, and external-LLM overrides; all four Kustomize builds passed schema validation for five Kubernetes resources each (Istio VirtualService skipped). With the `Dockerfile-local` image, the kind deployment reached Ready, the audit claim bound, and both the UI and `/api/health` returned HTTP 200. Docker Compose also came up healthy.
-- QA did not verify the Iron Bank image build (registry TLS hostname mismatch through the QA proxy), the deployment pipeline, UDS/Istio routing, or Ollama startup. The kind check confirmed that the claim bound, not that audit records persisted: the chart mounts at the Iron Bank path, whereas `Dockerfile-local` uses a different audit path.
+- At `a4d80ee`, QA confirmed the workspace-based Compose image reported healthy and returned HTTP 200 for the UI, API, and a Cesium worker. The Iron Bank workspace paths and health check were reviewed statically, but its build and runtime remain unverified because the registry was unreachable from the QA VM. The deployment pipeline, UDS/Istio routing, and Ollama startup also remain unverified. The earlier kind check confirmed that the claim bound, not that audit records persisted: the chart mounts at the Iron Bank path, whereas `Dockerfile-local` uses a different audit path.
 - Use **one Helm release per namespace**: the ConfigMap name uses the chart name, so two releases collide ([#15](https://github.com/Jvnbell/Spacepower-Hackathon/issues/15)). Keep **`service.port=8000`**: changing it moves the probe port but not the Uvicorn listener ([#16](https://github.com/Jvnbell/Spacepower-Hackathon/issues/16)).
 
 ### Development
@@ -105,17 +105,33 @@ python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
 (cd backend && ../.venv/bin/uvicorn app.main:app --reload --port 8000)
 ```
 
-In another terminal, from the root, start Vite at http://localhost:5173. It proxies `/api` to port 8000. Use Node.js 26 to match the frontend Docker build and CI.
+Install frontend dependencies from the repository root with Node.js 26 to match Docker and CI. The root `package-lock.json` is the only npm lockfile and covers the `frontend` workspace.
 
 ```bash
-npm ci && npm run dev
+npm ci
 ```
 
-The repository root is an npm workspace over `frontend/`. The single lockfile is the root `package-lock.json`, so run `npm ci` from the root; `npm run dev`, `build`, `lint` and `preview` at the root forward to the frontend. Add or update frontend dependencies with `npm install <package> --workspace frontend` from the root.
+After installing, the same commands work in either directory:
+
+| Task | From the repository root or from `frontend/` |
+|---|---|
+| Start Vite with defaults (http://localhost:5173; proxies `/api` to port 8000) | `npm run dev` |
+| Build into `frontend/dist` | `npm run build` |
+| Lint the frontend | `npm run lint` |
+| Serve the built frontend (run the build first) | `npm run preview` |
+
+The root `dev` and `preview` wrappers do **not** pass flags through to Vite. For example, `npm run dev -- --host 127.0.0.1 --port 5173` fails from the root with `CACError: Unused args`. Call the workspace script directly from the root, or run `npm run dev -- …` / `npm run preview -- …` from `frontend/`:
+
+```bash
+npm run dev --workspace frontend -- --host 127.0.0.1 --port 5173
+npm run preview --workspace frontend -- --host 127.0.0.1 --port 4173
+```
+
+To add or update a frontend dependency, run `npm install PACKAGE_NAME --workspace frontend` from the root, replacing `PACKAGE_NAME` with the dependency. QA observed an npm 11 `allowScripts` warning about Cypress postinstall; the install still exited successfully.
 
 Run the backend tests from the root with `(cd backend && ../.venv/bin/python -m pytest -q)`.
 
-The Cypress workflow builds and previews the frontend on pushes and pull requests and tests the observed and forecast Kp displays with stubbed API responses. It does not validate live feeds or conjunction predictions.
+On pushes and pull requests, the [Cypress workflow](.github/workflows/cypress.yml) installs from the root lockfile on Node.js 26, then builds, previews, and runs the smoke tests from `frontend/` without reinstalling. It exercises the observed and forecast Kp displays with stubbed API responses, not live feeds or conjunction predictions.
 
 ### Feed configuration
 
@@ -168,6 +184,9 @@ flowchart LR
     Decisions --> Audit["Append-only JSONL audit log"]
     Audit -->|Recent decisions via API| UI
     subgraph Deployment["Deployment"]
+        Workspace["Node 26 npm workspace; root lockfile"] --> Local
+        Workspace --> IB
+        Workspace --> CI["Cypress CI runs in frontend/"]
         Local["Dockerfile-local"] --> Compose["Docker Compose"]
         IB["Iron Bank Dockerfile"] --> Kube["Kubernetes app Deployment"]
         Targets["Four Kustomize targets"] -->|Render| Chart["Helm chart"]
