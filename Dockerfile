@@ -19,5 +19,5 @@ COPY --chown=1001:1001 backend/ backend/
 COPY --chown=1001:1001 --from=web /home/node/web/dist frontend/dist
 WORKDIR /home/python/app/backend
 EXPOSE 8000
-HEALTHCHECK CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"
+HEALTHCHECK CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
 CMD ["python3", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
