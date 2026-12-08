@@ -6,10 +6,10 @@ import { fmtTime, type MissionRisk } from '../api'
 import { RISK_COLORS } from './MissionRisk'
 import { hideTip, showTip } from '../tooltip'
 
-export const OBJECT_COLOR = '#ff3fb4'
+export const OBJECT_COLOR = '#ff0000'
 export const WEATHER_COLOR = '#9b5cff'
-const AURORA = '#4ade80'
-const SAA = '#22d3ee'
+const AURORA = '#bbff00'
+const SAA = '#006027'
 const WEATHER_WIDTH: Record<string, number> = { NONE: 8, LOW: 12, MEDIUM: 18, HIGH: 26 }
 const OBJECT_SIZE: Record<string, number> = { NONE: 16, LOW: 18, MEDIUM: 24, HIGH: 30 }
 const css = (c: string) => Cesium.Color.fromCssColorString(c)
@@ -207,13 +207,13 @@ export default function MissionGlobe({ m }: { m: MissionRisk }) {
       <div className="globe" ref={el}>
         {t && (
           <div className="globe-key">
-            <div className="key-col" data-tip={`Object COLA: other satellites and debris. Always magenta diamonds; the ring color and size show the level.\n${m.objects.summary}`}>
+            <div className="key-col" data-tip={`Object COLA: other satellites and debris. Always red diamonds; the ring color and size show the level.\n${m.objects.summary}`}>
               <div className="key-head" style={{ color: OBJECT_COLOR }}>Object COLA <span className="risk-badge" style={{ background: RISK_COLORS[m.objects.label] }}>{m.objects.label}</span></div>
               <div><img src={diamond(RISK_COLORS[m.objects.label] ?? '#6e7681').toDataURL()} alt="" />
                 {'line1' in t ? `Close approach point (${nApp})` : 'Crowding at target altitude'}</div>
               <div className="muted">Ring color = level</div>
             </div>
-            <div className="key-col" data-tip={`Space weather: always a purple, green or cyan glow along the orbit, never diamonds.\n${m.weather.summary}`}>
+            <div className="key-col" data-tip={`Space weather: always a purple, lime or dark green glow along the orbit, never diamonds.\n${m.weather.summary}`}>
               <div className="key-head" style={{ color: WEATHER_COLOR }}>Space weather <span className="risk-badge" style={{ background: RISK_COLORS[m.weather.label] }}>{m.weather.label}</span></div>
               <div><i className="glow" style={{ background: WEATHER_COLOR }} />Whole orbit (wider = worse)</div>
               <div><i className="glow" style={{ background: AURORA }} />Auroral zone{m.weather.kp != null ? ` at Kp ${m.weather.kp.toFixed(1)}` : ''}</div>
@@ -225,8 +225,8 @@ export default function MissionGlobe({ m }: { m: MissionRisk }) {
       <div className="risk-globe-note">
         {!t ? 'No trajectory to show: the target orbit for this mission is not known.'
           : 'line1' in t
-            ? <>White line: next orbit from the public TLE. Magenta diamonds are object COLAs: where another catalogued object passes close{nApp === 0 ? ' (none found)' : ''}. Purple glow is space weather, which affects the whole orbit; green and cyan mark where the orbit crosses the auroral zone and the South Atlantic Anomaly. Hover anything for details.</>
-            : <>Dashed line: an illustrative first orbit at the assumed altitude and inclination ({t.inc_deg.toFixed(0)}°); the real trajectory is not published. The magenta diamond is the object crowding check at that altitude; no specific close approach can be predicted before launch. The purple glow is the space weather rating for the first days on orbit. Hover anything for details.</>}
+            ? <>White line: next orbit from the public TLE. Red diamonds are object COLAs: where another catalogued object passes close{nApp === 0 ? ' (none found)' : ''}. Purple glow is space weather, which affects the whole orbit; lime and dark green mark where the orbit crosses the auroral zone and the South Atlantic Anomaly. Hover anything for details.</>
+            : <>Dashed line: an illustrative first orbit at the assumed altitude and inclination ({t.inc_deg.toFixed(0)}°); the real trajectory is not published. The red diamond is the object crowding check at that altitude; no specific close approach can be predicted before launch. The purple glow is the space weather rating for the first days on orbit. Hover anything for details.</>}
       </div>
     </div>
   )

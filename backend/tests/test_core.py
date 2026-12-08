@@ -222,6 +222,7 @@ def test_sgp4_fallback_finds_crossing_orbit_and_has_no_probability(monkeypatch):
     r = cola.for_object({"norad_id": 25544, "name": "ISS", "line1": L1, "line2": L2}, set(), datetime(2026, 12, 6, 12, tzinfo=timezone.utc))
     assert "SGP4" in r["method"] and r["approaches"] and r["approaches"][0]["max_prob"] is None
     assert r["approaches"][0]["other"] == "CROSSER" and r["level"] >= 1
+    assert r["window_start"] < r["window_end"]
 
 
 def test_no_data_is_not_assessed_never_none(monkeypatch):

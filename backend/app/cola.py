@@ -238,6 +238,7 @@ def for_object(asset: dict, all_ids: set[int], now: datetime | None = None) -> d
         ap.sort(key=lambda x: x["range_km"])
         end = datetime.fromisoformat(soc["window_end"])
         span = f"through {end:%d %b}"
+        window_end = end
         method = f"CelesTrak SOCRATES close-approach list (downloaded {_when(soc['fetched_at'])})" if soc["fetched_at"] else "CelesTrak SOCRATES close-approach list"
         note = f"{co} docked or formation-flying object(s) ignored. " if co else ""
     elif asset.get("line1") and (cat := active_catalog()):
@@ -247,6 +248,7 @@ def for_object(asset: dict, all_ids: set[int], now: datetime | None = None) -> d
         ap = _screen_memo[key]
         age_d = _jd(now) - cat["median_epoch_jd"]
         span = f"in the next {SCREEN_HOURS} hours"
+        window_end = now + timedelta(hours=SCREEN_HOURS)
         method = (f"Own SGP4 screening against {len(cat['sats']):,} active satellites (CelesTrak elements about {age_d:.0f} day(s) old); "
                   "SOCRATES was not available")
         note = "Debris and rocket bodies are not in this catalog. Miss distance only; no collision probability. "
@@ -264,7 +266,8 @@ def for_object(asset: dict, all_ids: set[int], now: datetime | None = None) -> d
         text = (f"{c['other']} is predicted to pass {c['range_km']:.1f} km away on {_when(c['tca'])} "
                 f"at {c['speed_km_s']:.0f} km/s{prob}.{more}")
     return {"level": lvl, "label": LEVELS[lvl], "summary": text, "method": method, "note": note + "Screening from public elements; confirm with official conjunction messages before acting.",
-            "approaches": ap[:10], "count": len(ap), "span": span}
+            "approaches": ap, "count": len(ap), "span": span,
+            "window_start": now.isoformat(timespec="seconds"), "window_end": window_end.isoformat(timespec="seconds")}
 
 
 def for_launch(alt_km: float | None) -> dict:

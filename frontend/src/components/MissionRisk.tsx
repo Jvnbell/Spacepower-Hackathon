@@ -1,10 +1,45 @@
 import { useEffect, useMemo, useState } from 'react'
 import MissionGlobe from './MissionGlobe'
-import { fmtTime, type MissionBoardData, type MissionRisk as M, type RiskPart } from '../api'
+import ColaWindow from './ColaWindow'
+import { fmtTime, type Approach, type MissionBoardData, type MissionRisk as M, type RiskPart } from '../api'
 import { levelTip } from '../tips'
 
 export const RISK_COLORS: Record<string, string> = { NONE: '#2ea043', LOW: '#d4c62b', MEDIUM: '#f0883e', HIGH: '#f85149', 'NOT ASSESSED': '#6e7681' }
 const ORDER = ['HIGH', 'MEDIUM', 'LOW', 'NOT ASSESSED', 'NONE']
+const LEVELS = ['NONE', 'LOW', 'MEDIUM', 'HIGH']
+const HOUR = 3600_000
+
+const when = (iso: string) => `${new Date(iso).toISOString().slice(8, 10)} ${new Date(iso).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} ${iso.slice(11, 16)}Z`
+
+function objectsIn(p: RiskPart, a: number, b: number): RiskPart {
+  const ap = (p.approaches ?? []).filter((x) => { const t = Date.parse(x.tca); return t >= a && t <= b })
+  const level = ap.reduce((l, x) => Math.max(l, LEVELS.indexOf(x.level ?? 'LOW')), 0)
+  const c = ap.reduce<Approach | null>((m, x) => (!m || x.range_km < m.range_km ? x : m), null)
+  const summary = !c ? 'No object is predicted to pass within 5 km in this time window.'
+    : `${c.other} is predicted to pass ${c.range_km.toFixed(1)} km away on ${when(c.tca)} at ${c.speed_km_s.toFixed(0)} km/s` +
+      (c.max_prob ? `, worst-case collision chance about 1 in ${Math.round(1 / c.max_prob).toLocaleString()}` : '') + '.' +
+      (ap.length > 1 ? ` ${ap.length - 1} other approach(es) within 5 km in this window.` : '')
+  return { ...p, level, label: LEVELS[level], summary, approaches: ap, count: ap.length }
+}
+
+// Same rules as backend missions.combine, applied to the windowed object check.
+function windowed(m: M, a: number, b: number): M {
+  if (m.kind !== 'satellite' || m.objects.level == null) return m
+  const objects = objectsIn(m.objects, a, b)
+  const w = m.weather
+  const known = [objects.level, w.level].filter((x): x is number => x != null)
+  const lvl = Math.max(...known)
+  const label = LEVELS[lvl]
+  let why = lvl === 0 ? 'Combined risk is NONE: neither check found a concern.'
+    : `Combined risk is ${label} because that is the higher of the two checks, set by ${[objects.level === lvl && 'other objects', w.level === lvl && 'space weather'].filter(Boolean).join(' and ')}.`
+  if (w.level == null) why += ' It covers only part of the picture: space weather could not be assessed.'
+  if ((objects.level ?? 0) >= 1 && (w.level ?? 0) >= 2) why += ' Storm-time drag also makes the close-approach prediction less reliable, so re-check it.'
+  const action = lvl === 0 ? 'No action needed.' : [
+    (objects.level ?? 0) >= 2 ? 'Confirm the close approach with the owner/operator and official conjunction messages; prepare an avoidance maneuver decision.' : '',
+    (w.level ?? 0) >= 2 ? 'Follow the mission-line actions under Details.' : '',
+  ].filter(Boolean).join(' ') || 'Monitor; no action needed yet.'
+  return { ...m, objects, level: lvl, label, why, action }
+}
 
 function Badge({ label, big }: { label: string; big?: boolean }) {
   return <span data-tip={levelTip(label)} className={`risk-badge${big ? ' big' : ''}`} style={{ background: RISK_COLORS[label] }}>{label === 'NONE' ? 'NONE / NEGLIGIBLE' : label}</span>
@@ -13,7 +48,7 @@ function Badge({ label, big }: { label: string; big?: boolean }) {
 function Part({ title, p }: { title: string; p: RiskPart }) {
   return (
     <div className="risk-part">
-      <div className="risk-part-head"><b data-tip={title.startsWith('Other') ? 'Object COLA: close approaches with other catalogued satellites and debris (CelesTrak SOCRATES or SGP4 screening). Magenta on the globe.' : 'Space weather: drag, radiation, charging, comms and GNSS effects from NOAA observations and forecasts. Purple on the globe.'}>{title}</b><Badge label={p.label} /></div>
+      <div className="risk-part-head"><b data-tip={title.startsWith('Other') ? 'Object COLA: close approaches with other catalogued satellites and debris (CelesTrak SOCRATES or SGP4 screening). Red on the globe.' : 'Space weather: drag, radiation, charging, comms and GNSS effects from NOAA observations and forecasts. Purple on the globe.'}>{title}</b><Badge label={p.label} /></div>
       <p>{p.summary}</p>
     </div>
   )
@@ -24,8 +59,17 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
   const [sel, setSel] = useState<string | null>(null)
   const [details, setDetails] = useState(false)
   const [globe, setGlobe] = useState(true)
+  const t0 = data ? Date.parse(data.generated_at) : 0
+  const horizon = useMemo(() => {
+    const ends = (data?.missions ?? []).map((x) => x.objects.window_end).filter((x): x is string => !!x).map(Date.parse)
+    return ends.length ? Math.max(1, Math.min(168, Math.floor((Math.max(...ends) - t0) / HOUR))) : 0
+  }, [data, t0])
+  const [win, setWin] = useState<[number, number] | null>(null)
+  const [ws, we] = win && win[1] <= horizon ? win : [0, horizon]
+  const range: [number, number] = [ws, we]
   const list = useMemo(() => (data?.missions ?? []).filter((m) => m.kind === kind)
-    .sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label)), [data, kind])
+    .map((m) => (ws === 0 && we === horizon ? m : windowed(m, t0 + ws * HOUR, t0 + we * HOUR)))
+    .sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label)), [data, kind, horizon, t0, ws, we])
   useEffect(() => { if (list.length && !list.some((m) => m.id === sel)) setSel(list[0].id) }, [list, sel])
   const m: M | undefined = list.find((x) => x.id === sel)
 
@@ -37,6 +81,11 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
           <button className={kind === 'satellite' ? 'active' : ''} onClick={() => setKind('satellite')} data-tip="19 tracked public satellites (ISS, GPS, GOES, WGS and more)">Satellites on orbit</button>
           <button className={kind === 'launch' ? 'active' : ''} onClick={() => setKind('launch')} data-tip="Upcoming launches from Launch Library 2">Upcoming launches</button>
         </div>
+        {kind === 'satellite' && horizon > 0 && (
+          <div className="cw-scope" data-tip="Collision ratings in this list use only the close approaches inside the COLA time window.">
+            Collision ratings for <b>{fmtTime(new Date(t0 + range[0] * HOUR).toISOString())} → {fmtTime(new Date(t0 + range[1] * HOUR).toISOString())}</b>
+          </div>
+        )}
         <div className="risk-rows">
           {list.map((x) => (
             <button key={x.id} className={`risk-row${x.id === sel ? ' active' : ''}`} onClick={() => setSel(x.id)} data-tip={`${x.name}\n${x.why}`}>
@@ -48,6 +97,10 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
       </aside>
       {m && (
         <section className="risk-main">
+          {m.kind === 'satellite' && horizon > 0 && (
+            <ColaWindow t0={t0} horizon={horizon} win={range} onChange={setWin}
+              approaches={data.missions.find((x) => x.id === m.id)?.objects.approaches ?? []} />
+          )}
           <div className="risk-banner" style={{ borderColor: RISK_COLORS[m.label] }}>
             <div className="risk-selected">Selected mission</div>
             <h2>{m.name}</h2>
@@ -68,9 +121,9 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
           </div>
           <div className="risk-toggles">
             <button className="risk-toggle" onClick={() => setDetails(!details)} data-tip="Methods, data sources, every close approach and the rating thresholds">{details ? 'Hide details' : 'Details: data, method and limits'}</button>
-            <button className="risk-toggle" onClick={() => setGlobe(!globe)} data-tip="3D view: object COLAs in magenta, space weather in purple">{globe ? 'Hide globe' : 'Show globe'}</button>
+            <button className="risk-toggle" onClick={() => setGlobe(!globe)} data-tip="3D view: object COLAs in red, space weather in purple">{globe ? 'Hide globe' : 'Show globe'}</button>
           </div>
-          {globe && <MissionGlobe m={m} />}
+          {globe && <MissionGlobe m={{ ...m, objects: { ...m.objects, approaches: [...(m.objects.approaches ?? [])].sort((a, b) => a.range_km - b.range_km).slice(0, 25) } }} />}
           {details && (
             <div className="panel risk-details">
               <h3>Other objects</h3>
