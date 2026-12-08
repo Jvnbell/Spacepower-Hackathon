@@ -73,7 +73,7 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - name: audit
-              mountPath: /app/backend/data/audit
+              mountPath: /home/python/app/backend/data/audit
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

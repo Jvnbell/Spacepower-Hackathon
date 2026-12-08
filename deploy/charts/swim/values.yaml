@@ -67,12 +67,12 @@ serviceAccount:
 podAnnotations: {}
 podLabels: {}
 
-# The image runs as uid 10001; fsGroup makes the audit volume writable.
+# The image runs as uid 1001 (the Iron Bank python user); fsGroup makes the audit volume writable.
 podSecurityContext:
   runAsNonRoot: true
-  runAsUser: 10001
-  runAsGroup: 10001
-  fsGroup: 10001
+  runAsUser: 1001
+  runAsGroup: 1001
+  fsGroup: 1001
 
 securityContext:
   allowPrivilegeEscalation: false

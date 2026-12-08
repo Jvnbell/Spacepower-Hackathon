@@ -8,16 +8,16 @@ RUN npm ci
 COPY --chown=node:0 frontend/ ./
 RUN npm run build
 
-FROM python:3.12-slim
-RUN useradd --create-home --uid 10001 app
-WORKDIR /app
-COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt
-COPY backend/ backend/
-COPY --from=web /home/node/web/dist frontend/dist
-RUN mkdir -p backend/data/audit && chown -R app:app backend/data
-USER app
-WORKDIR /app/backend
+# Hardened Python from Iron Bank (RHEL UBI 9). It runs as the non-root python user (uid 1001),
+# so the app lives in that user's home and packages install to its user site.
+FROM registry1.dso.mil/ironbank/opensource/python:v3.10.21
+RUN mkdir -p /home/python/app/backend/data/audit /home/python/app/frontend
+WORKDIR /home/python/app
+COPY --chown=1001:1001 backend/requirements.txt backend/requirements.txt
+RUN python3 -m pip install --user --no-cache-dir -r backend/requirements.txt
+COPY --chown=1001:1001 backend/ backend/
+COPY --chown=1001:1001 --from=web /home/node/web/dist frontend/dist
+WORKDIR /home/python/app/backend
 EXPOSE 8000
-HEALTHCHECK CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"
+CMD ["python3", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -17,7 +17,7 @@ Use case: **Space Weather Mission Impact**. *Space weather events can degrade sa
 Kubernetes with Helm (chart in `deploy/charts/swim`). Build the image and push it to a registry the cluster can pull from:
 
 ```bash
-docker login registry1.dso.mil   # the UI build stage uses the Iron Bank nodejs26 image
+docker login registry1.dso.mil   # both build stages use Iron Bank images (nodejs26, python v3.10.21)
 docker build -t <registry>/spacepower-hackathon:0.1.0 .
 docker push <registry>/spacepower-hackathon:0.1.0
 ```
@@ -43,7 +43,7 @@ This adds an Ollama Deployment, Service and model volume, pulls `llm.model` (def
 
 With an LLM endpoint configured (`LLM_BASE_URL` in the app), **Generate brief** uses the configured OpenAI-compatible endpoint. Set `LLM_MODEL` for that endpoint and `LLM_API_KEY` if it requires authentication. If no endpoint is configured, or the endpoint is unreachable or does not answer within `LLM_TIMEOUT_S` (default 180 seconds), the app uses its deterministic brief. `OFFLINE=1` does not disable requests to a configured LLM endpoint.
 
-For development, start the API from the repository root (the Docker build uses Python 3.12):
+For development, start the API from the repository root (the Docker build uses Python 3.10):
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
