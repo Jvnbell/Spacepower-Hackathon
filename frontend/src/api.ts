@@ -58,6 +58,7 @@ async function req<T>(path: string, body?: unknown): Promise<T> {
 export const api = {
   live: () => req<Live>('/api/live'),
   assets: () => req<CatalogAsset[]>('/api/assets'),
+  refreshTle: () => req<TleRefresh>('/api/tle/refresh', {}),
   events: () => req<EventMeta[]>('/api/events'),
   replay: (id: string) => req<Timeline>(`/api/replay/${id}`),
   replayStep: (id: string, i: number) => req<Assessment>(`/api/replay/${id}/${i}`),
@@ -136,6 +137,7 @@ export const coaApi = {
   historyRange: () => req<{ start: string | null; end: string | null; max_days: number; source: string }>('/api/history/range'),
 }
 
+export type TleRefresh = { downloaded: boolean; fetched_at: string | null; error: string | null; next_allowed_s: number | null; offline: boolean }
 export type Approach = { other_id: number; other: string; tca: string; range_km: number; speed_km_s: number; max_prob: number | null; level?: string; lat?: number; lon?: number; alt_km?: number; other_line1?: string; other_line2?: string }
 export type RiskPart = {
   level: number | null; label: string; summary: string; method?: string; note?: string; count?: number | null; kp?: number | null

@@ -185,3 +185,9 @@ button[data-tip], a[data-tip], tr[data-tip], .risk-row[data-tip], .phase[data-ti
 .cw-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: -1px; }
 .cw-scope { margin: 0 12px 6px; font-size: 11.5px; color: #8b949e; }
 .cw-scope b { color: #58a6ff; font-weight: 600; }
+
+.tle-refresh { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; font-size: 11.5px; color: #8b949e; }
+.tle-refresh button { flex: none; padding: 3px 9px; font-size: 11.5px; }
+.tle-refresh > span { display: flex; flex-direction: column; }
+.tle-refresh small { font-size: 11px; }
+.tle-refresh button:disabled { opacity: 0.6; cursor: wait; }

@@ -325,3 +325,10 @@ def test_tle_for_finds_catalog_object_and_misses_debris(monkeypatch):
     assert cola.tle_for(999) is None
     assert missions._other_tle(999) == {}
     assert missions._other_tle(111) == {"other_line1": "a1", "other_line2": "a2"}
+
+
+def test_best_tle_uses_the_assets_choice_not_an_older_catalog_copy(monkeypatch):
+    import numpy as np
+    monkeypatch.setattr(cola, "cached_catalog", lambda: {"ids": np.array([25544]), "lines": [("old1", "old2")]})
+    assert cola.best_tle({"norad_id": 25544, "line1": "new1", "line2": "new2"}) == ("new1", "new2")
+    assert cola.best_tle({"norad_id": 25544, "line1": None}) == ("old1", "old2")

@@ -133,6 +133,16 @@ def active_catalog() -> dict | None:
     return cached_catalog()
 
 
+def refresh_tles() -> dict:
+    """Manual TLE refresh: download the active catalog if CelesTrak allows it now, then report what is in use."""
+    before = _meta().get("active", {}).get("fetched_at")
+    active_catalog()
+    after = _meta().get("active", {}).get("fetched_at")
+    age = _age_s("active")
+    return {"downloaded": after != before, "fetched_at": after, "error": _error.get("active"),
+            "next_allowed_s": None if age is None else max(0, round(TTL_S - age)), "offline": OFFLINE}
+
+
 def cached_catalog() -> dict | None:
     """The active catalog already on disk, without contacting CelesTrak."""
     path = CACHE / "active.tle.gz"
@@ -300,8 +310,8 @@ def source_health() -> list[dict]:
 
 
 def best_tle(asset: dict) -> tuple[str, str] | None:
-    """Freshest element set we hold for an object: the active catalog if present, else the bundled one."""
-    return tle_for(asset["norad_id"]) or ((asset["line1"], asset["line2"]) if asset.get("line1") else None)
+    """Element set for a tracked asset: the one assets.catalog() picked (the newer of bundled and active catalog)."""
+    return (asset["line1"], asset["line2"]) if asset.get("line1") else tle_for(asset["norad_id"])
 
 
 def tle_for(norad_id: int) -> tuple[str, str] | None:

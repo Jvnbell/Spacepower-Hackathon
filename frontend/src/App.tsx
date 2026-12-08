@@ -142,6 +142,13 @@ export default function App() {
   const context = mode === 'coa' ? `coa:${launchSel}` : mode === 'live' ? 'live' : mode === 'replay' ? `replay:${eventId}:${index}` : `whatif:${JSON.stringify(wi)}`
   const ctxDecisions = decisions[context] || {}
 
+  const refreshTle = useCallback(async () => {
+    const r = await api.refreshTle()
+    const [b, c] = await Promise.all([missionApi.board(), api.assets()])
+    setBoard(b); setBoardErr(''); setCatalog(c)
+    return r
+  }, [])
+
   const decide = useCallback(async (m: Mission, d: 'approve' | 'reject') => {
     const entry: Decision = { mission_id: m.id, decision: d, operator, level: m.level, action: m.action, context }
     try {
@@ -219,7 +226,7 @@ export default function App() {
         <div className="partial">Partial data: {[...(live.env.missing ?? []).map((m) => `${m} unavailable`), ...(live.env.assumed ?? []).map((a) => `assumed ${a}`)].join(' · ')}. Affected values show n/a, never nominal.</div>
       ) : null}
       {error && <div className="error">{error}</div>}
-      {mode === 'risk' ? <MissionRisk data={board} error={boardErr} onOpenLaunch={(id) => { setCoaParams({}); setLaunchSel(id); setMode('coa') }} /> : <main>
+      {mode === 'risk' ? <MissionRisk data={board} error={boardErr} onRefreshTle={refreshTle} onOpenLaunch={(id) => { setCoaParams({}); setLaunchSel(id); setMode('coa') }} /> : <main>
         <section className="left">
           {mode === 'coa' ? <LaunchBoard rows={launchRows} selected={launchSel} onSelect={(id) => { setCoaParams({}); setLaunchSel(id) }} /> : <div className="globe-wrap">
             <Globe catalog={catalog} states={current?.assets ?? []} deployment={deployment} selected={selected} onSelect={setSelected} />

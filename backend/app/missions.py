@@ -116,6 +116,11 @@ def _other_tle(norad_id: int) -> dict:
     return {"other_line1": tle[0], "other_line2": tle[1]} if tle else {}
 
 
+def invalidate() -> None:
+    global _board
+    _board = None
+
+
 def board() -> dict:
     global _board
     if _board is None or time.time() - _board[0] > 120:

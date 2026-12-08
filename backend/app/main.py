@@ -105,6 +105,13 @@ def live():
             "brief": template_brief(a, out)}
 
 
+@app.post("/api/tle/refresh")
+def refresh_tles():
+    res = cola.refresh_tles()
+    missions.invalidate()
+    return res
+
+
 @app.post("/api/whatif")
 def whatif(w: WhatIf):
     a = assess(_whatif_env(w), list(catalog()))

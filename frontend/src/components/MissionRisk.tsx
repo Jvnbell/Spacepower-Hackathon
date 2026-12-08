@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import MissionGlobe from './MissionGlobe'
 import ColaWindow from './ColaWindow'
-import { fmtTime, type Approach, type MissionBoardData, type MissionRisk as M, type RiskPart } from '../api'
+import { fmtTime, type Approach, type MissionBoardData, type MissionRisk as M, type RiskPart, type TleRefresh } from '../api'
 import { levelTip } from '../tips'
 
 export const RISK_COLORS: Record<string, string> = { NONE: '#2ea043', LOW: '#d4c62b', MEDIUM: '#f0883e', HIGH: '#f85149', 'NOT ASSESSED': '#6e7681' }
@@ -54,7 +54,26 @@ function Part({ title, p }: { title: string; p: RiskPart }) {
   )
 }
 
-export default function MissionRisk({ data, error, onOpenLaunch }: { data: MissionBoardData | null; error: string | null; onOpenLaunch: (id: string) => void }) {
+function tleEpoch(line1: string): string {
+  const yy = Number(line1.slice(18, 20))
+  return new Date(Date.UTC(yy < 57 ? 2000 + yy : 1900 + yy, 0, 1) + (Number(line1.slice(20, 32)) - 1) * 86400e3).toISOString()
+}
+
+function tleMessage(r: TleRefresh): string {
+  if (r.offline) return 'Offline mode: using saved orbit data.'
+  if (r.downloaded) return 'Downloaded a new CelesTrak catalog.'
+  if (r.next_allowed_s) return `Reloaded. CelesTrak allows the next download in ${Math.ceil(r.next_allowed_s / 60)} min.`
+  if (r.error) return 'CelesTrak not reachable; kept the newest orbit data on hand.'
+  return 'Reloaded.'
+}
+
+export default function MissionRisk({ data, error, onOpenLaunch, onRefreshTle }: { data: MissionBoardData | null; error: string | null; onOpenLaunch: (id: string) => void; onRefreshTle: () => Promise<TleRefresh> }) {
+  const [tleBusy, setTleBusy] = useState(false)
+  const [tleMsg, setTleMsg] = useState('')
+  const refreshTle = () => {
+    setTleBusy(true)
+    onRefreshTle().then((r) => setTleMsg(tleMessage(r))).catch((e) => setTleMsg(`Refresh failed: ${e}`)).finally(() => setTleBusy(false))
+  }
   const [kind, setKind] = useState<'satellite' | 'launch'>('satellite')
   const [sel, setSel] = useState<string | null>(null)
   const [details, setDetails] = useState(false)
@@ -84,6 +103,15 @@ export default function MissionRisk({ data, error, onOpenLaunch }: { data: Missi
         {kind === 'satellite' && horizon > 0 && (
           <div className="cw-scope" data-tip="Collision ratings in this list use only the close approaches inside the COLA time window.">
             Collision ratings for <b>{fmtTime(new Date(t0 + range[0] * HOUR).toISOString())} → {fmtTime(new Date(t0 + range[1] * HOUR).toISOString())}</b>
+          </div>
+        )}
+        {kind === 'satellite' && (
+          <div className="tle-refresh">
+            <button onClick={refreshTle} disabled={tleBusy} data-tip="Reload the orbit data (TLEs) used for the satellite tracks, positions and close-approach points. Downloads a new CelesTrak catalog if one is allowed now (CelesTrak allows one download per 2 h).">{tleBusy ? 'Refreshing…' : 'Refresh TLE'}</button>
+            <span>
+              {m?.track && 'line1' in m.track && <span data-tip="Time the orbit data (TLE) for the selected satellite was measured. Older TLEs give less accurate positions.">{m.name} TLE epoch {fmtTime(tleEpoch(m.track.line1))}</span>}
+              {tleMsg && <small>{tleMsg}</small>}
+            </span>
           </div>
         )}
         <div className="risk-rows">
