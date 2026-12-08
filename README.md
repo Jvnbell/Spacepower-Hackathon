@@ -14,10 +14,9 @@ Use case: **Space Weather Mission Impact**. *Space weather events can degrade sa
 
 ## Run
 
-Kubernetes with Helm (chart in `deploy/charts/swim`). Build the image and push it to a registry the cluster can pull from:
+Kubernetes with Helm (chart in `deploy/charts/swim`). The DevSecOps pipeline builds the image from `Dockerfile` and deploys the chart. Both build stages pull Iron Bank images (nodejs26, python v3.10.21) through the proxy at `registry.uds.orch.rad.spaceforce.mil/ib-proxy/`, which is reachable only from the pipeline network, so the image cannot be built on a machine outside it. To build by hand from inside that network:
 
 ```bash
-docker login registry1.dso.mil   # both build stages use Iron Bank images (nodejs26, python v3.10.21)
 docker build -t <registry>/spacepower-hackathon:0.1.0 .
 docker push <registry>/spacepower-hackathon:0.1.0
 ```

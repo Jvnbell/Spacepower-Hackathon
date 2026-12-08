@@ -1,5 +1,5 @@
-# Hardened Node from Iron Bank; pulling it needs a registry1.dso.mil login.
-FROM registry1.dso.mil/ironbank/opensource/nodejs/nodejs26:26.7.0-npm12-yarn4-slim AS web
+# Hardened Node from Iron Bank; pulled through the UDS Iron Bank proxy, reachable only from the pipeline network.
+FROM registry.uds.orch.rad.spaceforce.mil/ib-proxy/ironbank/opensource/nodejs/nodejs26:26.7.0-npm12-yarn4-slim AS web
 # The image runs as the non-root node user, so build inside its home directory.
 RUN mkdir /home/node/web
 WORKDIR /home/node/web
@@ -10,7 +10,7 @@ RUN npm run build
 
 # Hardened Python from Iron Bank (RHEL UBI 9). It runs as the non-root python user (uid 1001),
 # so the app lives in that user's home and packages install to its user site.
-FROM registry1.dso.mil/ironbank/opensource/python:v3.10.21
+FROM registry.uds.orch.rad.spaceforce.mil/ib-proxy/ironbank/opensource/python:v3.10.21
 RUN mkdir -p /home/python/app/backend/data/audit /home/python/app/frontend
 WORKDIR /home/python/app
 COPY --chown=1001:1001 backend/requirements.txt backend/requirements.txt
