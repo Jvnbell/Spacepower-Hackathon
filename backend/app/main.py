@@ -1,4 +1,4 @@
-"""Space Weather Impact Translator API."""
+"""Space Weather Impact Modeling API."""
 import pathlib
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -13,7 +13,7 @@ from .assets import catalog
 from .brief import llm_brief, llm_configured, template_brief
 from .impacts import assess
 
-app = FastAPI(title="Space Weather Impact Translator", version="0.1.0")
+app = FastAPI(title="Space Weather Impact Modeling", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

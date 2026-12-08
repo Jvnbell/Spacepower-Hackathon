@@ -1,4 +1,4 @@
-# Spacepower-Hackathon: Space Weather Impact Translator
+# Spacepower-Hackathon: Space Weather Impact Modeling
 
 Turns NOAA space weather observations and forecasts into mission impact assessments and launch planning options, with reasoning and an operator approve/reject step.
 

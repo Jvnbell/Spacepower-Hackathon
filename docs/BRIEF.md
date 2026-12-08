@@ -1,4 +1,4 @@
-# Space Weather Impact Translator: Brief
+# Space Weather Impact Modeling: Brief
 
 ## Problem
 

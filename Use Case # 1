@@ -1,4 +1,4 @@
-1. Space Weather Impact Translator (Space Weather Mission Impact). My pick. Takes live NOAA space weather data (geomagnetic storm level, solar flares, proton events) and turns it into a per-mission impact board: GPS accuracy, HF and satellite comms, low-orbit drag and tracking error. Each line comes with a recommended action and the reasoning behind it.
+1. Space Weather Impact Modeling (Space Weather Mission Impact). My pick. Takes live NOAA space weather data (geomagnetic storm level, solar flares, proton events) and turns it into a per-mission impact board: GPS accuracy, HF and satellite comms, low-orbit drag and tracking error. Each line comes with a recommended action and the reasoning behind it.
 
 Demo: replay the February 2022 geomagnetic storm that caused Starlink to lose about 38 newly launched satellites. Show the hour your tool would have flagged high drag risk for that launch.
 Why it scores: it covers each verb in the use case (translate, anticipate, mitigate, adjust). The replay of a real event is memorable, and the scope fits 3 days. This use case also likely draws fewer teams than space domain awareness.

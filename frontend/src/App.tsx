@@ -189,7 +189,7 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <h1>Space Weather Impact Translator<small>observations + forecasts → mission impact → action</small></h1>
+        <h1>Space Weather Impact Modeling<small>observations + forecasts → mission impact → action</small></h1>
         <div className="modes">
           {(['risk', 'coa', 'live', 'replay', 'whatif'] as Mode[]).map((m) => (
             <button key={m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)}>
