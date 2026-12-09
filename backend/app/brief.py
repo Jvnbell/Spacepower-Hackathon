@@ -47,23 +47,27 @@ def llm_facts(a: dict, outlook: dict | None = None) -> dict:
     }
 
 
+def chat_completion(messages: list[dict], max_tokens: int) -> dict:
+    """One call to the configured OpenAI-compatible endpoint; raises httpx.HTTPError, KeyError or ValueError."""
+    r = httpx.post(
+        os.environ["LLM_BASE_URL"].rstrip("/") + "/chat/completions",
+        headers={"Authorization": f"Bearer {os.environ.get('LLM_API_KEY', 'none')}"},
+        json={"model": os.environ.get("LLM_MODEL", "llama3.2:3b"), "temperature": 0.1,
+              "max_tokens": max_tokens, "messages": messages},
+        timeout=float(os.environ.get("LLM_TIMEOUT_S", "180")),
+    )
+    r.raise_for_status()
+    return r.json()["choices"][0]
+
+
 def llm_brief(a: dict, outlook: dict | None = None) -> dict:
     fallback = template_brief(a, outlook)
     if not llm_configured():
         return {"text": fallback, "generator": "rules engine"}
     facts = llm_facts(a, outlook)
     try:
-        r = httpx.post(
-            os.environ["LLM_BASE_URL"].rstrip("/") + "/chat/completions",
-            headers={"Authorization": f"Bearer {os.environ.get('LLM_API_KEY', 'none')}"},
-            json={"model": os.environ.get("LLM_MODEL", "llama3.2:3b"), "temperature": 0.1,
-                  "max_tokens": MAX_TOKENS,
-                  "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                               {"role": "user", "content": json.dumps(facts, default=str)}]},
-            timeout=float(os.environ.get("LLM_TIMEOUT_S", "180")),
-        )
-        r.raise_for_status()
-        choice = r.json()["choices"][0]
+        choice = chat_completion([{"role": "system", "content": SYSTEM_PROMPT},
+                                  {"role": "user", "content": json.dumps(facts, default=str)}], MAX_TOKENS)
         text = choice["message"]["content"]
         if choice.get("finish_reason") == "length" and "\n" in text:
             text = text.rsplit("\n", 1)[0].rstrip() + "\n[Brief cut at the length limit; see the mission board for the remaining lines.]"

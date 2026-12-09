@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import ColaWindow from './ColaWindow'
+import RiskChat from './RiskChat'
 import { Badge, RISK_COLORS } from './MissionRisk'
 import { constellationApi, fmtTime, type Approach, type ConstellationBoard } from '../api'
 
@@ -122,6 +123,8 @@ export default function ConstellationRisk({ modes }: { modes: ReactNode }) {
               <div className="muted">Planning defaults for a screening aid built on public data; not an official conjunction assessment.</div>
             </div>
           )}
+          <RiskChat kind="constellation" targetId={c.id} name={c.name}
+            window={[new Date(t0 + win[0] * HOUR).toISOString(), new Date(t0 + win[1] * HOUR).toISOString()]} />
         </section>
       )}
     </div>

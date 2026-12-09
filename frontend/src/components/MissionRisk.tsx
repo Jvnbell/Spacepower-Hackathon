@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import MissionGlobe from './MissionGlobe'
 import ColaWindow from './ColaWindow'
+import RiskChat from './RiskChat'
 import ConstellationRisk from './ConstellationRisk'
 import { fmtTime, type Approach, type Maneuver, type ManeuverSide, type MissionBoardData, type MissionRisk as M, type RiskPart, type TleRefresh } from '../api'
 import { levelTip } from '../tips'
@@ -218,6 +219,8 @@ export default function MissionRisk({ data, error, onOpenLaunch, onRefreshTle }:
               <div className="muted">Screening aid built on public data. It does not replace official conjunction messages or the launch provider's collision-avoidance screening. Assessed {fmtTime(data.generated_at)}.</div>
             </div>
           )}
+          <RiskChat kind={m.kind} targetId={m.id} name={m.name}
+            window={m.kind === 'satellite' && horizon > 0 ? [new Date(t0 + ws * HOUR).toISOString(), new Date(t0 + we * HOUR).toISOString()] : undefined} />
         </section>
       )}
     </div>
