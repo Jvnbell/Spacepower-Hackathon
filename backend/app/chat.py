@@ -350,14 +350,12 @@ def _model_messages(kind: str, facts: dict, messages: list[dict]) -> list[dict]:
     return [{"role": "system", "content": system}] + [{"role": m["role"], "content": m["content"]} for m in messages[-MAX_HISTORY:]]
 
 
-def _with_orbit_numbers(text: str, question: str, facts: dict) -> str:
-    """Small models often quote total drag loss as the space-weather impact; append the computed split if it is missing."""
+def _misses_orbit_split(text: str, question: str, facts: dict) -> bool:
+    """Small models often quote total drag loss as the space-weather impact; detect answers without the computed share."""
     o = facts.get("orbit_impact_from_space_weather_in_time_frame") or {}
     if not o.get("assessed") or not any(w in question.lower() for w in ORBIT_WORDS):
-        return text
-    if f"{abs(o['altitude_loss_caused_by_forecast_space_weather_m']):,.0f} m" in text.replace("+", "").replace("-", ""):
-        return text
-    return text + "\n\nComputed: " + _orbit_sentence(facts["selected"]["name"], facts)
+        return False
+    return f"{abs(o['altitude_loss_caused_by_forecast_space_weather_m']):,.0f} m" not in text.replace("+", "").replace("-", "")
 
 
 def answer(kind: str, target_id: str, messages: list[dict], start: datetime | None = None, end: datetime | None = None) -> dict | None:
@@ -373,7 +371,9 @@ def answer(kind: str, target_id: str, messages: list[dict], start: datetime | No
         text = choice["message"]["content"].strip()
         if not text:
             raise ValueError("empty answer")
-        text = _with_orbit_numbers(text, question, facts)
-        return {"text": text, "generator": os.environ.get("LLM_MODEL", "llm"), **meta}
+        model = os.environ.get("LLM_MODEL", "llm")
+        if _misses_orbit_split(text, question, facts):
+            return {"text": rules_answer(question, facts), "generator": f"rules engine ({model} answer did not separate the space-weather share)", **meta}
+        return {"text": text, "generator": model, **meta}
     except (httpx.HTTPError, KeyError, ValueError):
         return {"text": rules_answer(question, facts), "generator": "rules engine (LLM unavailable)", **meta}

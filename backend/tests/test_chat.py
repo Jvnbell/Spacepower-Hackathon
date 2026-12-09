@@ -62,12 +62,14 @@ def test_chat_endpoint(monkeypatch):
     assert r.json()["generator"] == "rules engine (LLM unavailable)" and "120 m" in r.json()["text"]
 
 
-def test_llm_answer_gets_computed_split_when_missing(monkeypatch):
+def test_llm_answer_without_space_weather_share_uses_rules(monkeypatch):
     monkeypatch.setattr(chat, "facts_for", lambda kind, tid, start=None, end=None: FACTS)
     monkeypatch.setattr(chat, "llm_configured", lambda: True)
+    monkeypatch.setenv("LLM_MODEL", "tiny")
     q = [{"role": "user", "content": "What is the impact to this satellite's orbit?"}]
-    monkeypatch.setattr(chat, "chat_completion", lambda m, n: {"message": {"content": "It loses 120 m."}})
-    a = chat.answer("satellite", "sat:1", q)["text"]
-    assert a.startswith("It loses 120 m.") and "Computed:" in a and "+40 m" in a
+    monkeypatch.setattr(chat, "chat_completion", lambda m, n: {"message": {"content": "Space weather costs it 120 m."}})
+    a = chat.answer("satellite", "sat:1", q)
+    assert a["generator"].startswith("rules engine (tiny") and "+40 m" in a["text"] and "costs it" not in a["text"]
     monkeypatch.setattr(chat, "chat_completion", lambda m, n: {"message": {"content": "Space weather adds 40 m of the 120 m loss."}})
-    assert "Computed:" not in chat.answer("satellite", "sat:1", q)["text"]
+    a = chat.answer("satellite", "sat:1", q)
+    assert a["generator"] == "tiny" and a["text"].startswith("Space weather adds")
