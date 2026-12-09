@@ -73,3 +73,19 @@ def test_llm_answer_without_space_weather_share_uses_rules(monkeypatch):
     monkeypatch.setattr(chat, "chat_completion", lambda m, n: {"message": {"content": "Space weather adds 40 m of the 120 m loss."}})
     a = chat.answer("satellite", "sat:1", q)
     assert a["generator"] == "tiny" and a["text"].startswith("Space weather adds")
+
+
+def test_llm_constellation_answer_must_name_top_ranked(monkeypatch):
+    facts = {"selected": {"kind": "constellation", "id": "starlink", "name": "Starlink"},
+             "constellation_risk_in_time_frame": {"rating": "HIGH", "summary": "s", "what_to_do": "w"},
+             "other_constellations_ranked_by_risk": [
+                 {"name": "Planet (Flock, SkySat)", "operator": "Planet Labs", "approaches": 300, "close": 20, "close_per_day": 40.0, "closest_km": 0.2, "label": "HIGH"},
+                 {"name": "HawkEye 360", "operator": "HawkEye", "approaches": 100, "close": 10, "close_per_day": 20.0, "closest_km": 0.3, "label": "HIGH"}]}
+    monkeypatch.setattr(chat, "facts_for", lambda kind, tid, start=None, end=None: facts)
+    monkeypatch.setattr(chat, "llm_configured", lambda: True)
+    q = [{"role": "user", "content": "Which other constellation poses the most risk?"}]
+    monkeypatch.setattr(chat, "chat_completion", lambda m, n: {"message": {"content": "HawkEye 360 is the highest risk."}})
+    a = chat.answer("constellation", "starlink", q)
+    assert a["generator"].startswith("rules engine") and "Planet (Flock, SkySat)" in a["text"] and "40.0/day" in a["text"]
+    monkeypatch.setattr(chat, "chat_completion", lambda m, n: {"message": {"content": "Planet (Flock, SkySat) is rated HIGH."}})
+    assert not chat.answer("constellation", "starlink", q)["generator"].startswith("rules engine")

@@ -296,6 +296,7 @@ def _orbit_sentence(name: str, f: dict) -> str | None:
             f"from a quiet-day prediction by the end of the time frame (peak density {o['peak_density_vs_quiet']:.2f}x quiet).{gap}")
 
 
+CONSTELLATION_WORDS = ("constellation", "operator", "which", "who", "pair")
 ORBIT_WORDS = ("orbit", "drag", "altitude", "decay", "drift", "track", "density", "reentry", "lifetime")
 
 
@@ -327,7 +328,7 @@ def rules_answer(question: str, f: dict) -> str:
         if cr:
             parts.append(cr["summary"])
     ranked = f.get("other_constellations_ranked_by_risk")
-    if ranked is not None and any(w in q for w in ("constellation", "operator", "which", "who", "pair")):
+    if ranked is not None and any(w in q for w in CONSTELLATION_WORDS):
         if ranked:
             top = ranked[0]
             parts.append(f"Highest-risk other constellation: {top['name']} ({top['operator']}), rated {top['label']}: {top['approaches']} approach(es), "
@@ -350,12 +351,17 @@ def _model_messages(kind: str, facts: dict, messages: list[dict]) -> list[dict]:
     return [{"role": "system", "content": system}] + [{"role": m["role"], "content": m["content"]} for m in messages[-MAX_HISTORY:]]
 
 
-def _misses_orbit_split(text: str, question: str, facts: dict) -> bool:
-    """Small models often quote total drag loss as the space-weather impact; detect answers without the computed share."""
+def _misses_key_fact(text: str, question: str, facts: dict) -> str | None:
+    """Small models misread the facts on the two most common questions; name the fact the answer is missing."""
+    q, t = question.lower(), text.replace("+", "").replace("-", "")
     o = facts.get("orbit_impact_from_space_weather_in_time_frame") or {}
-    if not o.get("assessed") or not any(w in question.lower() for w in ORBIT_WORDS):
-        return False
-    return f"{abs(o['altitude_loss_caused_by_forecast_space_weather_m']):,.0f} m" not in text.replace("+", "").replace("-", "")
+    if o.get("assessed") and any(w in q for w in ORBIT_WORDS) and \
+            f"{abs(o['altitude_loss_caused_by_forecast_space_weather_m']):,.0f} m" not in t:
+        return "did not separate the space-weather share"
+    ranked = facts.get("other_constellations_ranked_by_risk")
+    if ranked and any(w in q for w in CONSTELLATION_WORDS) and ranked[0]["name"].split(" (")[0].lower() not in text.lower():
+        return "did not name the highest-risk constellation"
+    return None
 
 
 def answer(kind: str, target_id: str, messages: list[dict], start: datetime | None = None, end: datetime | None = None) -> dict | None:
@@ -372,8 +378,8 @@ def answer(kind: str, target_id: str, messages: list[dict], start: datetime | No
         if not text:
             raise ValueError("empty answer")
         model = os.environ.get("LLM_MODEL", "llm")
-        if _misses_orbit_split(text, question, facts):
-            return {"text": rules_answer(question, facts), "generator": f"rules engine ({model} answer did not separate the space-weather share)", **meta}
+        if missing := _misses_key_fact(text, question, facts):
+            return {"text": rules_answer(question, facts), "generator": f"rules engine ({model} answer {missing})", **meta}
         return {"text": text, "generator": model, **meta}
     except (httpx.HTTPError, KeyError, ValueError):
         return {"text": rules_answer(question, facts), "generator": "rules engine (LLM unavailable)", **meta}
