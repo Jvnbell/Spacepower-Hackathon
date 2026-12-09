@@ -1,4 +1,4 @@
-# Space Weather Impact Modeling: Brief
+# Space Weather (and Object) Impact Modeling: Brief
 
 ## Problem
 

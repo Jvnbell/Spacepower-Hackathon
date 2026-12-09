@@ -1,6 +1,6 @@
-<p align="center"><img src="frontend/public/swim-patch.svg" alt="SWIM: Space Weather Impact Modeling patch" width="220"></p>
+<p align="center"><img src="frontend/public/swim-patch.svg" alt="SWIM: Space Weather (and Object) Impact Modeling patch" width="220"></p>
 
-# Spacepower-Hackathon: Space Weather Impact Modeling
+# Spacepower-Hackathon: Space Weather (and Object) Impact Modeling
 
 Turns NOAA space weather observations and forecasts into mission impact assessments and launch planning options. The default Mission risk tab pairs the weather assessment with public-data collision avoidance screening; operators can record decisions on mission recommendations and launch options.
 

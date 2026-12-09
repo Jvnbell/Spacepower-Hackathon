@@ -37,7 +37,7 @@ describe('Space weather dashboard', () => {
     }
 
     cy.visit('/')
-    cy.contains('h1', 'Space Weather Impact Modeling').should('be.visible')
+    cy.contains('h1', 'Space Weather (and Object) Impact Modeling').should('be.visible')
     cy.contains('.conditions .stat-l', /^Kp$/)
       .parent().find('.stat-v').should('be.visible').and('have.text', '3.25')
     cy.contains('button', 'Live (NOAA)').click()

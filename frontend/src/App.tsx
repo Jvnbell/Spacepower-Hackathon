@@ -208,8 +208,8 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <img className="logo" src="/swim-patch.svg" alt="SWIM: Space Weather Impact Modeling" />
-        <h1>Space Weather Impact Modeling<small>observations + forecasts → mission impact → action</small></h1>
+        <img className="logo" src="/swim-patch.svg" alt="SWIM: Space Weather (and Object) Impact Modeling" />
+        <h1>Space Weather (and Object) Impact Modeling<small>observations + forecasts → mission impact → action</small></h1>
         <div className="modes">
           {(['risk', 'coa', 'live', 'replay', 'whatif'] as Mode[]).map((m) => (
             <button key={m} className={mode === m ? 'active' : ''} onClick={() => setMode(m)} data-tip={MODE_TIP[m]}>

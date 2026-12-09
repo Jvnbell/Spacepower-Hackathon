@@ -40,7 +40,7 @@ def refresh() -> None:
     _last_try[0] = time.time()
     try:
         with httpx.Client(transport=httpx.HTTPTransport(local_address="0.0.0.0"), timeout=30,
-                          headers={"User-Agent": "space-weather-impact-modeling"}) as c:
+                          headers={"User-Agent": "space-weather-and-object-impact-modeling"}) as c:
             r = c.get(URL)
         r.raise_for_status()
         if not r.text.startswith("DATE,"):

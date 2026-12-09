@@ -1,4 +1,4 @@
-"""Space Weather Impact Modeling API."""
+"""Space Weather (and Object) Impact Modeling API."""
 import logging
 import pathlib
 import threading
@@ -39,7 +39,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Space Weather Impact Modeling", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Space Weather (and Object) Impact Modeling", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

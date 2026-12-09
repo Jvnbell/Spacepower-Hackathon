@@ -18,7 +18,7 @@
   <circle cx="250" cy="250" r="176" fill="none" stroke="#1f6feb" stroke-width="6"/>
 
   <!-- ring text -->
-  <text transform="rotate(3 250 250)" font-family="Inter, Arial Black, Arial, sans-serif" font-size="22" font-weight="900" letter-spacing="2.5" fill="#e6edf3"><textPath href="#top" startOffset="50%" text-anchor="middle">SPACE WEATHER IMPACT MODELING</textPath></text>
+  <text transform="rotate(3 250 250)" font-family="Inter, Arial Black, Arial, sans-serif" font-size="17" font-weight="900" letter-spacing="1" fill="#e6edf3"><textPath href="#top" startOffset="50%" text-anchor="middle">SPACE WEATHER (AND OBJECT) IMPACT MODELING</textPath></text>
   <text font-family="Inter, Arial Black, Arial, sans-serif" font-size="19" font-weight="800" letter-spacing="3" fill="#9ecbff"><textPath href="#bot" startOffset="50%" text-anchor="middle" dominant-baseline="hanging">JUST KEEP SWIMMING</textPath></text>
   <g fill="#ffd166">
     <path d="M41 250 l5 -11 l5 11 l-5 11 z"/><path d="M449 250 l5 -11 l5 11 l-5 11 z"/>
