@@ -170,3 +170,10 @@ export type ConstellationBoard = {
   constellations: Constellation[]
 }
 export const constellationApi = { board: (s: number, e: number) => req<ConstellationBoard>(`/api/constellations?start_h=${s}&end_h=${e}`) }
+
+export type ChatKind = 'satellite' | 'launch' | 'constellation'
+export type ChatMessage = { role: 'user' | 'assistant'; content: string }
+export type ChatAnswer = { text: string; generator: string; target: string | null; time_frame: { start: string; end: string; hours: number } | null }
+export const chatApi = {
+  ask: (b: { kind: ChatKind; target_id: string; window_start?: string; window_end?: string; messages: ChatMessage[] }) => req<ChatAnswer>('/api/chat', b),
+}
