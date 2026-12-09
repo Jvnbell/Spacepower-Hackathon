@@ -113,10 +113,10 @@ def orbit_impact(alt_km: float, bc: float, start: datetime, end: datetime, serie
         "applies": True, "assessed": True, "model": "NRLMSIS 2.1 density, circular-orbit decay, piecewise 3-hour NOAA Kp/ap forecast",
         "altitude_km": round(alt_km, 1), "ballistic_coefficient_m2_per_kg": bc,
         "hours_in_time_frame": round(hours, 1), "hours_with_forecast": round(covered / 3600, 1),
-        "altitude_loss_forecast_m": round(loss_s, 1), "altitude_loss_quiet_baseline_m": round(loss_q, 1),
-        "extra_altitude_loss_from_space_weather_m": round(loss_s - loss_q, 1),
-        "extra_altitude_loss_percent": round((loss_s / loss_q - 1) * 100, 1) if loss_q > 0 else None,
-        "along_track_position_error_at_end_km": round(abs(along) / 1e3, 2),
+        "total_altitude_loss_all_drag_m": round(loss_s, 1), "altitude_loss_if_space_weather_quiet_m": round(loss_q, 1),
+        "altitude_loss_caused_by_forecast_space_weather_m": round(loss_s - loss_q, 1),
+        "extra_altitude_loss_percent_vs_quiet": round((loss_s / loss_q - 1) * 100, 1) if loss_q > 0 else None,
+        "along_track_shift_caused_by_space_weather_km": round(abs(along) / 1e3, 2),
         "peak_density_vs_quiet": round(ratio_max, 3),
     }
 
@@ -285,15 +285,18 @@ def _orbit_sentence(name: str, f: dict) -> str | None:
         return None
     if not o["applies"] or not o.get("assessed", True):
         return o["note"]
-    pct = o["extra_altitude_loss_percent"]
-    extra = o["extra_altitude_loss_from_space_weather_m"]
+    pct = o["extra_altitude_loss_percent_vs_quiet"]
+    extra = o["altitude_loss_caused_by_forecast_space_weather_m"]
     gap = "" if o["hours_with_forecast"] >= o["hours_in_time_frame"] - 0.1 else f" The NOAA forecast covers only {o['hours_with_forecast']:.0f} h of this time frame."
     effect = (f"{extra:+,.0f} m" + (f" ({pct:+.0f}%)" if pct is not None else "") +
               (" due to space weather" if extra >= 0 else ", because the forecast is quieter than the Kp 2 baseline"))
     return (f"From {tf['start']} to {tf['end']} ({tf['hours']:.0f} h), forecast space weather lowers {name}'s orbit by about "
-            f"{o['altitude_loss_forecast_m']:,.0f} m at {o['altitude_km']:.0f} km, versus {o['altitude_loss_quiet_baseline_m']:,.0f} m in quiet conditions: "
-            f"{effect}. The difference from quiet-day drag moves the satellite about {o['along_track_position_error_at_end_km']:.2f} km along track "
+            f"{o['total_altitude_loss_all_drag_m']:,.0f} m at {o['altitude_km']:.0f} km, versus {o['altitude_loss_if_space_weather_quiet_m']:,.0f} m in quiet conditions: "
+            f"{effect}. The difference from quiet-day drag moves the satellite about {o['along_track_shift_caused_by_space_weather_km']:.2f} km along track "
             f"from a quiet-day prediction by the end of the time frame (peak density {o['peak_density_vs_quiet']:.2f}x quiet).{gap}")
+
+
+ORBIT_WORDS = ("orbit", "drag", "altitude", "decay", "drift", "track", "density", "reentry", "lifetime")
 
 
 def rules_answer(question: str, f: dict) -> str:
@@ -303,7 +306,7 @@ def rules_answer(question: str, f: dict) -> str:
     q = question.lower()
     name = f["selected"]["name"]
     parts = []
-    if any(w in q for w in ("orbit", "drag", "altitude", "decay", "drift", "track", "density", "reentry", "lifetime")):
+    if any(w in q for w in ORBIT_WORDS):
         parts.append(_orbit_sentence(name, f) or f"Orbit decay is not assessed for {name}.")
     if any(w in q for w in ("weather", "kp", "storm", "solar", "flare", "radiation", "geomagnetic", "forecast", "charging")):
         sw = f.get("space_weather_assessment")
@@ -347,6 +350,16 @@ def _model_messages(kind: str, facts: dict, messages: list[dict]) -> list[dict]:
     return [{"role": "system", "content": system}] + [{"role": m["role"], "content": m["content"]} for m in messages[-MAX_HISTORY:]]
 
 
+def _with_orbit_numbers(text: str, question: str, facts: dict) -> str:
+    """Small models often quote total drag loss as the space-weather impact; append the computed split if it is missing."""
+    o = facts.get("orbit_impact_from_space_weather_in_time_frame") or {}
+    if not o.get("assessed") or not any(w in question.lower() for w in ORBIT_WORDS):
+        return text
+    if f"{abs(o['altitude_loss_caused_by_forecast_space_weather_m']):,.0f} m" in text.replace("+", "").replace("-", ""):
+        return text
+    return text + "\n\nComputed: " + _orbit_sentence(facts["selected"]["name"], facts)
+
+
 def answer(kind: str, target_id: str, messages: list[dict], start: datetime | None = None, end: datetime | None = None) -> dict | None:
     facts = facts_for(kind, target_id, start, end)
     if facts is None:
@@ -360,6 +373,7 @@ def answer(kind: str, target_id: str, messages: list[dict], start: datetime | No
         text = choice["message"]["content"].strip()
         if not text:
             raise ValueError("empty answer")
+        text = _with_orbit_numbers(text, question, facts)
         return {"text": text, "generator": os.environ.get("LLM_MODEL", "llm"), **meta}
     except (httpx.HTTPError, KeyError, ValueError):
         return {"text": rules_answer(question, facts), "generator": "rules engine (LLM unavailable)", **meta}

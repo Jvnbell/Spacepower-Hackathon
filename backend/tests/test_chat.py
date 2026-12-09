@@ -24,9 +24,9 @@ def test_storm_orbit_impact_exceeds_quiet_baseline():
     end = T0 + timedelta(hours=24)
     quiet = chat.orbit_impact(400, 0.01, T0, end, series(7, 2.0), 150, 150)
     storm = chat.orbit_impact(400, 0.01, T0, end, series(207, 7.0), 150, 150)
-    assert abs(quiet["extra_altitude_loss_from_space_weather_m"]) < 1
-    assert storm["extra_altitude_loss_from_space_weather_m"] > 10 * max(quiet["altitude_loss_quiet_baseline_m"] * 0.01, 1)
-    assert storm["along_track_position_error_at_end_km"] > quiet["along_track_position_error_at_end_km"]
+    assert abs(quiet["altitude_loss_caused_by_forecast_space_weather_m"]) < 1
+    assert storm["altitude_loss_caused_by_forecast_space_weather_m"] > 10 * max(quiet["altitude_loss_if_space_weather_quiet_m"] * 0.01, 1)
+    assert storm["along_track_shift_caused_by_space_weather_km"] > quiet["along_track_shift_caused_by_space_weather_km"]
     assert storm["hours_with_forecast"] == 24
     assert not chat.orbit_impact(20200, 0.01, T0, end, series(207, 7.0), 150, 150)["applies"]
 
@@ -37,8 +37,8 @@ FACTS = {
     "combined_risk_in_time_frame": {"rating": "LOW", "why": "One distant approach.", "what_to_do": "Monitor."},
     "orbit_impact_from_space_weather_in_time_frame": {
         "applies": True, "assessed": True, "altitude_km": 400.0, "hours_in_time_frame": 24.0, "hours_with_forecast": 24.0,
-        "altitude_loss_forecast_m": 120.0, "altitude_loss_quiet_baseline_m": 80.0, "extra_altitude_loss_from_space_weather_m": 40.0,
-        "extra_altitude_loss_percent": 50.0, "along_track_position_error_at_end_km": 2.5, "peak_density_vs_quiet": 2.0},
+        "total_altitude_loss_all_drag_m": 120.0, "altitude_loss_if_space_weather_quiet_m": 80.0, "altitude_loss_caused_by_forecast_space_weather_m": 40.0,
+        "extra_altitude_loss_percent_vs_quiet": 50.0, "along_track_shift_caused_by_space_weather_km": 2.5, "peak_density_vs_quiet": 2.0},
 }
 
 
@@ -60,3 +60,14 @@ def test_chat_endpoint(monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:9/v1")
     r = client.post("/api/chat", json=body)
     assert r.json()["generator"] == "rules engine (LLM unavailable)" and "120 m" in r.json()["text"]
+
+
+def test_llm_answer_gets_computed_split_when_missing(monkeypatch):
+    monkeypatch.setattr(chat, "facts_for", lambda kind, tid, start=None, end=None: FACTS)
+    monkeypatch.setattr(chat, "llm_configured", lambda: True)
+    q = [{"role": "user", "content": "What is the impact to this satellite's orbit?"}]
+    monkeypatch.setattr(chat, "chat_completion", lambda m, n: {"message": {"content": "It loses 120 m."}})
+    a = chat.answer("satellite", "sat:1", q)["text"]
+    assert a.startswith("It loses 120 m.") and "Computed:" in a and "+40 m" in a
+    monkeypatch.setattr(chat, "chat_completion", lambda m, n: {"message": {"content": "Space weather adds 40 m of the 120 m loss."}})
+    assert "Computed:" not in chat.answer("satellite", "sat:1", q)["text"]
