@@ -14,6 +14,14 @@ Use case: **Space Weather Mission Impact**. *Space weather events can degrade sa
 | Mitigate / adjust | Recommended action and reasoning per mission line, approve/reject with an audit log |
 | Anticipate | Launch COAs, historical replay (curated storms or custom archive windows), and a what-if mode |
 
+## Authors
+- [Jake](https://github.com/jakerankin7)
+- [Tiffany](https://github.com/tiffystar)
+- [Collin](https://github.com/filmo003)
+- [Javon](https://github.com/Jvnbell)
+- [Zachary](https://github.com/ztel42)
+- Andrew
+
 ## Run
 
 The same application code deploys two ways from this branch:
