@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import audit, coa, cola, constellations, events, history, launches, missions, sources
+from . import audit, chat, coa, cola, constellations, events, history, launches, missions, sources
 from .assets import catalog
 from .brief import llm_brief, llm_configured, template_brief
 from .impacts import assess
@@ -66,6 +66,19 @@ class BriefRequest(BaseModel):
     event_id: str | None = None
     index: int | None = None
     whatif: WhatIf | None = None
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class ChatRequest(BaseModel):
+    kind: Literal["satellite", "launch", "constellation"]
+    target_id: str = Field(min_length=1, max_length=100)
+    window_start: datetime | None = None
+    window_end: datetime | None = None
+    messages: list[ChatMessage] = Field(min_length=1, max_length=20)
 
 
 def _whatif_env(w: WhatIf) -> dict:
@@ -150,6 +163,16 @@ def brief(req: BriefRequest):
         env = sources.live_env()
         a, out = assess(env, list(catalog())), sources.outlook(env["time"])
     return llm_brief(a, out)
+
+
+@app.post("/api/chat")
+def risk_chat(req: ChatRequest):
+    if req.messages[-1].role != "user":
+        raise HTTPException(422, "the last message must be the user's question")
+    res = chat.answer(req.kind, req.target_id, [m.model_dump() for m in req.messages], req.window_start, req.window_end)
+    if res is None:
+        raise HTTPException(404, f"unknown {req.kind}: {req.target_id}")
+    return res
 
 
 @app.post("/api/decisions")

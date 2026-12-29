@@ -40,9 +40,10 @@ def forecast_series() -> list[dict]:
     for o in sources.outlook27():
         f107_by_date[o["date"]] = o["f107"]
         day = _dt(o["date"] + "T00:00:00Z")
-        if last is None or day > last:
-            for h in range(0, 24, STEP_H):
-                out.append({"time": (day + timedelta(hours=h)).isoformat(), "kp": o["kp"], "ap": o["ap"], "kind": "outlook"})
+        for h in range(0, 24, STEP_H):
+            t = day + timedelta(hours=h)
+            if last is None or t > last:
+                out.append({"time": t.isoformat(), "kp": o["kp"], "ap": o["ap"], "kind": "outlook"})
     for r in out:
         r["f107"] = f107_by_date.get(r["time"][:10])
     return sorted(out, key=lambda r: r["time"])
